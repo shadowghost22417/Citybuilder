@@ -1,0 +1,46 @@
+# Game Design: Metropole oder Planstadt
+
+## Vision
+Ein Citybuilder, in dem man Straßen baut, Verkehr managt und Zonen für Wohnen und Wirtschaft festlegt. Der besondere Reiz: Zwei klar unterschiedliche Wege zur Großstadt.
+
+- **Markt-Metropole** („New-York-Weg“): Grundstückswerte treiben alles. Hochhäuser, Finanzviertel, Reichtum – aber auch Ungleichheit.
+- **Planstadt** („sowjetischer Weg“): Plattenbauten/Kommiblocks, Mikrorayons, Kombinate, Planerfüllung, Massen-ÖPNV statt Autos.
+
+## Stufe 1 – Spielbarer Kern ✅ (umgesetzt)
+1. Welt & Kamera: 128×128-Raster, Fluss, Wälder, Hügel am Rand, frei dreh-/zoombare Kamera, Schatten, SSAO, Himmel.
+2. Straßen (Straße 2-spurig, Allee 4-spurig), Kreuzungen automatisch, Abriss, Kosten/Unterhalt. *(Kurvenstraßen folgen später.)*
+3. Zonen: Wohnen/Gewerbe niedrig & hoch, Industrie.
+4. Wachstum: W/G/I-Nachfrage, Gebäude nur mit Straße + Strom + Wasser, Stufen 1–3 nach Landwert, Bauanimation.
+5. Versorgung: Kohlekraftwerk, Wasserpumpe (am Wasser); Leitungen unter Straßen; begrenzte Kapazität.
+6. Wirtschaft: Steuern je Zonentyp, Unterhalt, Kredite, Monatsbilanz.
+7. Verkehr v1: Pendler mit A*-Routen, sichtbare Autos, Auslastung je Abschnitt, Stau-Overlay; Stau senkt Zufriedenheit.
+8. UI: HUD, Werkzeugleiste, Infofenster, Haushalt, Spieltempo, Speichern/Laden.
+
+## Stufe 2 – Die zwei Stadt-Wege (nächster Schritt)
+**Stadtdoktrin** Markt ↔ Plan, freigeschaltet ab ca. 2.000 Einwohnern, wirkbar pro Bezirk.
+
+*Weg A – Metropole (Markt)*
+- Landwert bestimmt die Höhe: bis zu Wolkenkratzern (Art-déco- und Glas-Varianten).
+- Neue Zonen: Finanzviertel/Büro-Hochdichte, Luxuswohnen.
+- Wohlstandsklassen (arm/mittel/reich), Gentrifizierung, Mieten.
+- Landmarks: Börse, großer Stadtpark, Wahrzeichen-Wolkenkratzer.
+- Hohe Einnahmen, aber Ungleichheit → Kriminalität/Unzufriedenheit managen.
+
+*Weg B – Planstadt (Plan)*
+- **Plattenbau-Werkzeug**: Kommiblocks direkt platzieren – 5-Geschosser, 9- und 16-Geschosser, langer Wohnriegel, Punkthochhaus. Rasterfassaden, Farb-/Mosaikvarianten.
+- **Mikrorayon-Planer**: Rechteck ziehen → Blöcke, Innenhof, Schule, Kaufhalle, Grünfläche automatisch; Bonus bei Vollständigkeit.
+- **Kombinate & Fünfjahresplan**: Produktionsziele, Belohnungen, zugeteilte Arbeitsplätze.
+- Wenig Privatautos → ÖPNV (Straßenbahn, Bus, Metro) ist Pflicht, dafür riesige Kapazität.
+- Landmarks: Kulturpalast, Monument, Paradeboulevard.
+- Staatsbudget aus Produktion statt Steuern; Risiko Mangelwirtschaft und Planuntererfüllung.
+
+Mischformen möglich (z. B. Sozialbau in der Marktstadt).
+
+## Stufe 3 – Verkehr & ÖPNV
+Einbahnstraßen, Autobahn mit Auffahrten, Kurvenstraßen, Ampeln vs. Kreisverkehr, Linien-Editor für Bus/Tram/Metro, Güterverkehr, Außenanbindung, agentenbasierte Simulation im Web Worker.
+
+## Stufe 4 – Stadtdienste & Bezirke
+Polizei, Feuerwehr, Krankenhaus, Schulen/Uni mit Einzugsbereichen; Bezirke mit eigenen Regeln (Doktrin, Steuern, Hochhausverbot); Lärm, Verschmutzung, Grundwasser.
+
+## Stufe 5 – Atmosphäre & Langzeit
+Wetter, Jahreszeiten (Schnee!), Meilensteine/Freischaltungen, Ereignisse (Streik, Börsencrash, Planübererfüllung), größere Karten, Fotomodus, Sandbox.

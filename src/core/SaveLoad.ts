@@ -1,0 +1,80 @@
+import { afterRoadChange } from '../world/Actions';
+import type { Building, World } from '../world/World';
+
+const KEY = 'citybuilder.save.v1';
+
+function toB64(arr: ArrayBufferView): string {
+  const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function fromB64<T extends Uint8Array | Int32Array | Float32Array>(s: string, target: T): void {
+  const bin = atob(s);
+  const bytes = new Uint8Array(target.buffer, target.byteOffset, target.byteLength);
+  for (let i = 0; i < bin.length && i < bytes.length; i++) bytes[i] = bin.charCodeAt(i);
+}
+
+export function serialize(world: World): string {
+  const buildings = [...world.buildings.values()].map((b) => ({ ...b, commute: null }));
+  return JSON.stringify({
+    v: 1,
+    seed: world.seed,
+    terrain: toB64(world.terrain),
+    road: toB64(world.road),
+    zone: toB64(world.zone),
+    tree: toB64(world.tree),
+    traffic: toB64(world.traffic),
+    landValue: toB64(world.landValue),
+    buildings,
+    nextId: world.nextId,
+    money: world.money,
+    loan: world.loan,
+    taxes: world.taxes,
+    day: world.day,
+    demand: world.demand,
+    history: world.history,
+  });
+}
+
+export function deserialize(world: World, json: string): void {
+  const d = JSON.parse(json);
+  world.seed = d.seed;
+  fromB64(d.terrain, world.terrain);
+  fromB64(d.road, world.road);
+  fromB64(d.zone, world.zone);
+  fromB64(d.tree, world.tree);
+  fromB64(d.traffic, world.traffic);
+  fromB64(d.landValue, world.landValue);
+  world.bld.fill(-1);
+  world.buildings.clear();
+  for (const b of d.buildings as Building[]) {
+    world.buildings.set(b.id, b);
+    for (let dz = 0; dz < b.d; dz++) for (let dx = 0; dx < b.w; dx++) world.bld[(b.z + dz) * world.size + b.x + dx] = b.id;
+  }
+  world.nextId = d.nextId;
+  world.money = d.money;
+  world.loan = d.loan;
+  world.taxes = d.taxes;
+  world.day = d.day;
+  world.demand = d.demand;
+  world.history = d.history ?? [];
+  afterRoadChange(world);
+  world.events.emit('worldReset');
+}
+
+export function saveToStorage(world: World): void {
+  localStorage.setItem(KEY, serialize(world));
+}
+
+export function hasSave(): boolean {
+  return localStorage.getItem(KEY) !== null;
+}
+
+export function loadFromStorage(world: World): boolean {
+  const s = localStorage.getItem(KEY);
+  if (!s) return false;
+  deserialize(world, s);
+  return true;
+}
