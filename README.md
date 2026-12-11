@@ -1,4 +1,4 @@
-# Citybuilder – Metropole oder Planstadt
+# Citybuilder 
 
 Ein 3D-Städtebauspiel im Browser (TypeScript + Three.js). Straßen bauen, Zonen ausweisen, Verkehr managen – und langfristig entscheiden: glitzernde **Markt-Metropole** mit Wolkenkratzern oder gewaltige **Planstadt** mit Plattenbauten und Kombinaten.
 
