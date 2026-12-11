@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../core/rng';
-import type { BuildingKind } from '../world/constants';
+import { BLOCK_INFO, BlockId, BuildingKind } from '../world/constants';
+import type { BuildingStyle } from '../world/World';
 import { GeometryBuilder } from '../render/GeometryBuilder';
 import type { FacadeStyle } from '../render/Textures';
 
@@ -219,12 +220,235 @@ function park(r: () => number): Proto {
   return { geometry: b.build(), style: 'house' };
 }
 
-export function makeProto(kind: BuildingKind, high: boolean, level: number, size: number, variant: number): Proto {
-  const r = mulberry32(variant * 7919 + level * 101 + size * 13 + kind.length);
+const PANEL_WALLS = [0xd8cdb5, 0xc4c3bb, 0xaec3cf, 0xe0d29e, 0xd6ad98, 0xc9d4b8, 0xe6e1d6];
+const MOSAIC = [0x2f6fae, 0xc0392b, 0xe0a526, 0x2e8b57, 0x8e44ad];
+const STONE = 0xe2d6bd;
+
+/** Prefabricated panel slab (Plattenbau), length along x, front facing +z. */
+function panelSlab(r: () => number, len: number, depth: number, floors: number, lotW: number, lotD: number): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, lotW - 0.04, 0.02, lotD - 0.04, 0x7f9068);
+  const base = C(pick(r, PANEL_WALLS));
+  const accent = C(pick(r, MOSAIC));
+  const h = floors * FLOOR;
+  const fac = { mw: 0.15, mh: FLOOR, base: 0.12 };
+  const sections = Math.max(1, Math.round(len / 1.05));
+  const secLen = len / sections;
+  for (let i = 0; i < sections; i++) {
+    const cx = -len / 2 + secLen * (i + 0.5);
+    // Alternating section tint, like repainted entrances.
+    const tint = base.clone().multiplyScalar(i % 2 === 0 ? 1 : 0.94);
+    b.box(cx, 0.02, 0, secLen + 0.002, 0.1, depth + 0.02, base.clone().multiplyScalar(0.62));
+    b.box(cx, 0.12, 0, secLen, h, depth, tint, fac);
+    // Entrance canopy + stair-core on the back + machine room on the roof.
+    b.box(cx, 0.3, depth / 2 + 0.05, 0.16, 0.025, 0.1, 0x5d6166);
+    b.box(cx, 0.12, -depth / 2 - 0.05, 0.16, h, 0.1, tint.clone().multiplyScalar(0.9), fac);
+    b.box(cx, 0.12 + h, -0.04, 0.22, 0.12, 0.2, 0x9a9a94);
+  }
+  // Roof edge.
+  b.box(0, 0.12 + h, 0, len + 0.02, 0.035, depth + 0.02, base.clone().multiplyScalar(0.7));
+  // Mosaic bands on the gable ends.
+  for (const sx of [-1, 1]) {
+    b.box(sx * (len / 2 + 0.006), 0.4, 0, 0.012, h * 0.75, depth * 0.35, accent);
+    b.box(sx * (len / 2 + 0.008), 0.4 + h * 0.3, 0, 0.012, h * 0.12, depth * 0.7, accent.clone().lerp(new THREE.Color(0xffffff), 0.4));
+  }
+  // Courtyard details: playground + benches.
+  if (lotD >= 1 && r() < 0.6) b.box(len * 0.2, 0.02, lotD / 2 - 0.12, 0.18, 0.02, 0.12, 0xc9b27a);
+  return { geometry: b.build(), style: 'panel' };
+}
+
+/** Cross-shaped point tower (Punkthochhaus). */
+function panelTower(r: () => number, floors: number, size: number): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, size - 0.04, 0.02, size - 0.04, 0x7f9068);
+  const wall = C(pick(r, PANEL_WALLS));
+  const accent = C(pick(r, MOSAIC));
+  const h = floors * FLOOR;
+  const fac = { mw: 0.15, mh: FLOOR, base: 0.12 };
+  const a = size * 0.62;
+  const t = size * 0.32;
+  b.box(0, 0.02, 0, a, 0.1, t + 0.02, wall.clone().multiplyScalar(0.62));
+  b.box(0, 0.12, 0, a, h, t, wall, fac);
+  b.box(0, 0.12, 0, t, h, a, wall.clone().multiplyScalar(0.95), fac);
+  b.box(0, 0.12 + h, 0, t * 0.8, 0.22, t * 0.8, 0x9a9a94);
+  // Vertical mosaic strip on the front.
+  b.box(0, 0.3, a / 2 + 0.006, t * 0.25, h * 0.8, 0.012, accent);
+  return { geometry: b.build(), style: 'panel' };
+}
+
+/** State shop (Kaufhalle). */
+function kaufhalle(r: () => number, size: number): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, size - 0.04, 0.02, size - 0.04, 0x8d8b86);
+  const w = size * 0.78;
+  const d = size * 0.5;
+  b.box(0, 0.02, -size * 0.2, w, 0.36, d, 0xd8d4ca, { mw: 0.22, mh: 0.3, base: 0.03 });
+  b.box(0, 0.38, -size * 0.2, w + 0.04, 0.03, d + 0.04, 0x6f6f6a);
+  b.box(0, 0.33, -size * 0.2 + d / 2 + 0.01, w * 0.7, 0.07, 0.015, pick(r, [0xc0392b, 0x2f6fae, 0xe0a526]));
+  // Parking with stripes.
+  for (let i = 0; i < Math.round(size * 4); i++) b.box(-w / 2 + 0.1 + i * 0.22, 0.02, size * 0.32, 0.015, 0.004, 0.18, 0xeeeeee);
+  return { geometry: b.build(), style: 'shop' };
+}
+
+function skyscraper(r: () => number, residential: boolean): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 1.96, 0.02, 1.96, 0xb5b0a6);
+  const tint = residential ? C(pick(r, [0xc8b89a, 0xb9c4cc, 0xd4cfc4])) : C(pick(r, [0x7f9fbf, 0x8fa9b8, 0x6f8faa, 0xa0aab2]));
+  const fac = { mw: 0.16, mh: FLOOR * 1.05 };
+  const floors = 48 + Math.floor(r() * 24);
+  const deco = r() < 0.5;
+  // Podium.
+  b.box(0, 0.02, 0, 1.8, 5 * FLOOR, 1.8, tint.clone().multiplyScalar(0.85), fac);
+  let y = 0.02 + 5 * FLOOR;
+  let w = 1.35;
+  const tiers = deco ? 4 : 2;
+  let left = floors - 5;
+  for (let t = 0; t < tiers; t++) {
+    const f = t === tiers - 1 ? left : Math.round((floors - 5) * (deco ? 0.38 - t * 0.07 : 0.62));
+    left -= f;
+    const h = f * FLOOR * 1.05;
+    b.box(0, y, 0, w, h, w, tint, fac);
+    if (deco) {
+      // Art-déco vertical piers on the corners.
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.box((sx * w) / 2, y, (sz * w) / 2, 0.06, h + 0.05, 0.06, tint.clone().multiplyScalar(0.7));
+    }
+    y += h;
+    b.box(0, y, 0, w + 0.03, 0.04, w + 0.03, tint.clone().multiplyScalar(0.7));
+    y += 0.04;
+    w *= deco ? 0.8 : 0.72;
+  }
+  if (deco) {
+    b.box(0, y, 0, w * 0.8, 0.4, w * 0.8, 0xd8c79a);
+    b.cylinder(0, y + 0.4, 0, 0.01, 0.09, 2.2, 0xe0d4b0, 8);
+  } else {
+    b.box(0, y, 0, w, 0.25, w, 0x9aa3aa);
+    b.cylinder(w * 0.25, y + 0.25, 0, 0.008, 0.02, 1.2, 0xcccccc, 6);
+  }
+  return { geometry: b.build(), style: residential ? 'apartment' : 'office' };
+}
+
+function kombinat(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 3.96, 0.02, 3.96, 0x76726b);
+  const fac = { mw: 0.25, mh: 0.32 };
+  // Two halls with saw-tooth roofs.
+  for (const [hx, hz, hw, hd] of [[-0.8, -0.8, 2.2, 1.6], [0.9, 0.9, 1.8, 1.4]] as const) {
+    b.box(hx, 0.02, hz, hw, 0.7, hd, 0xb3a898, fac);
+    const teeth = Math.round(hw / 0.25);
+    for (let i = 0; i < teeth; i++) b.gable(hx - hw / 2 + (i + 0.5) * (hw / teeth), 0.72, hz, hw / teeth, 0.12, hd, 0x6a7177, true);
+  }
+  // Administration block with sign.
+  b.box(1.1, 0.02, -1.3, 1.4, 0.9, 0.5, 0xd5cfc2, { mw: 0.16, mh: 0.26 });
+  b.box(1.1, 0.95, -1.3 + 0.26, 1.2, 0.14, 0.02, 0xb8322a);
+  // Three tall chimneys.
+  for (let c = 0; c < 3; c++) {
+    const x = -1.6 + c * 0.45;
+    for (let i = 0; i < 6; i++) b.cylinder(x, 0.02 + i * 0.42, 1.4, 0.07, 0.085, 0.42, i % 2 ? 0xb8322a : 0xe8e8e8, 10);
+  }
+  // Silos + conveyor.
+  for (let i = 0; i < 4; i++) b.cylinder(-0.2 + i * 0.32, 0.02, 1.55, 0.13, 0.13, 0.9, 0xc5c1b8, 14);
+  b.box(-0.6, 0.85, 1.1, 1.5, 0.08, 0.1, 0x55595e);
+  b.geometry(new THREE.ConeGeometry(0.4, 0.3, 8), 0x3a3530, new THREE.Matrix4().makeTranslation(1.5, 0.17, 0.0));
+  return { geometry: b.build(), style: 'industrial' };
+}
+
+function kulturpalast(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 2.96, 0.03, 2.96, 0xcfc8b8);
+  const fac = { mw: 0.14, mh: 0.3, base: 0.05 };
+  b.box(0, 0.03, -0.2, 2.4, 0.55, 1.8, STONE, fac);
+  for (let i = 0; i < 9; i++) b.cylinder(-1.0 + i * 0.25, 0.03, 0.74, 0.04, 0.04, 0.5, 0xf2ece0, 10);
+  b.box(0, 0.53, 0.72, 2.3, 0.06, 0.1, 0xd9cfb6);
+  b.box(0, 0.58, -0.25, 1.6, 0.75, 1.2, STONE, fac);
+  b.box(0, 1.33, -0.25, 0.95, 0.85, 0.75, STONE, fac);
+  b.box(0, 2.18, -0.25, 0.5, 0.6, 0.45, STONE, fac);
+  b.cylinder(0, 2.78, -0.25, 0.02, 0.18, 0.9, 0xd4b45a, 8);
+  // Plaza with fountain.
+  b.cylinder(0, 0.03, 1.15, 0.28, 0.3, 0.05, 0xb9b2a2, 18);
+  b.cylinder(0, 0.05, 1.15, 0.24, 0.24, 0.02, 0x4aa3d8, 18);
+  return { geometry: b.build(), style: 'apartment' };
+}
+
+function boerse(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 2.96, 0.03, 1.96, 0xc9c2b2);
+  b.box(0, 0.03, 0.1, 2.4, 0.12, 1.5, 0xd9d1c0);
+  b.box(0, 0.15, -0.2, 2.2, 0.9, 1.0, STONE, { mw: 0.2, mh: 0.45, base: 0.1 });
+  for (let i = 0; i < 8; i++) b.cylinder(-0.98 + i * 0.28, 0.15, 0.55, 0.055, 0.06, 0.78, 0xf4efe4, 12);
+  b.box(0, 0.93, 0.4, 2.3, 0.1, 0.45, 0xeae3d3);
+  b.gable(0, 1.03, 0.4, 2.3, 0.32, 0.45, 0xeae3d3, false);
+  b.box(0, 1.05, -0.3, 1.2, 0.3, 0.7, STONE);
+  b.geometry(new THREE.SphereGeometry(0.35, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x6f9a8c, new THREE.Matrix4().makeTranslation(0, 1.35, -0.3));
+  for (const sx of [-1, 1]) {
+    b.cylinder(sx * 1.25, 0.03, 0.85, 0.008, 0.008, 0.9, 0xdddddd, 5);
+    b.box(sx * 1.25 + 0.1, 0.75, 0.85, 0.18, 0.12, 0.005, sx < 0 ? 0x2f6fae : 0xc0392b);
+  }
+  return { geometry: b.build(), style: 'house' };
+}
+
+function bigPark(r: () => number): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 2.98, 0.03, 2.98, 0x5c9b3c);
+  b.cylinder(0.5, 0.03, 0.4, 0.75, 0.75, 0.012, 0x3f97c9, 24);
+  b.box(-0.6, 0.03, 0, 0.12, 0.006, 2.98, 0xd1c19a);
+  b.box(0, 0.03, -0.9, 2.98, 0.006, 0.12, 0xd1c19a);
+  b.cylinder(-0.6, 0.03, -0.9, 0.22, 0.22, 0.2, 0xeee8da, 8);
+  b.geometry(new THREE.ConeGeometry(0.3, 0.18, 8), 0x7b4a3a, new THREE.Matrix4().makeTranslation(-0.6, 0.32, -0.9));
+  for (let i = 0; i < 26; i++) {
+    const x = (r() - 0.5) * 2.7;
+    const z = (r() - 0.5) * 2.7;
+    if (Math.hypot(x - 0.5, z - 0.4) < 0.85 || Math.abs(x + 0.6) < 0.15 || Math.abs(z + 0.9) < 0.15) continue;
+    const s = 0.8 + r() * 0.6;
+    b.cylinder(x, 0.03, z, 0.015, 0.02, 0.12 * s, 0x5a4030, 6);
+    b.geometry(new THREE.IcosahedronGeometry(0.13 * s, 0), r() < 0.5 ? 0x3f7f35 : 0x2f6a2c, new THREE.Matrix4().makeTranslation(x, 0.03 + 0.22 * s, z));
+  }
+  return { geometry: b.build(), style: 'house' };
+}
+
+function school(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 1.96, 0.02, 1.96, 0x9a978e);
+  const brick = 0xb5654a;
+  b.box(-0.35, 0.02, -0.55, 1.2, 0.8, 0.5, brick, { mw: 0.15, mh: 0.26, base: 0.02 });
+  b.box(-0.75, 0.02, 0.0, 0.4, 0.8, 0.7, brick, { mw: 0.15, mh: 0.26, base: 0.02 });
+  b.box(-0.35, 0.82, -0.55, 1.24, 0.04, 0.54, 0x6a6a66);
+  b.box(-0.75, 0.82, 0.0, 0.44, 0.04, 0.74, 0x6a6a66);
+  // Sports field with track.
+  b.box(0.45, 0.02, 0.35, 0.95, 0.01, 1.15, 0xa8553e);
+  b.box(0.45, 0.025, 0.35, 0.75, 0.01, 0.95, 0x4f9a3c);
+  b.box(0.45, 0.03, 0.35, 0.75, 0.004, 0.015, 0xffffff);
+  return { geometry: b.build(), style: 'apartment' };
+}
+
+export interface ProtoSpec {
+  kind: BuildingKind;
+  high: boolean;
+  level: number;
+  w: number;
+  d: number;
+  variant: number;
+  blueprint?: BlockId;
+  style?: BuildingStyle;
+}
+
+export function makeProto(spec: ProtoSpec): Proto {
+  const { kind, high, level, variant, blueprint, style } = spec;
+  const size = spec.w;
+  const r = mulberry32(variant * 7919 + level * 101 + size * 13 + kind.length + (style?.length ?? 0) * 3);
+  if (blueprint) {
+    const info = BLOCK_INFO[blueprint];
+    if (blueprint === 'p16') return panelTower(r, info.floors, 2);
+    return panelSlab(r, info.w - 0.2, 0.6, info.floors, info.w, info.d);
+  }
   switch (kind) {
     case 'res':
+      if (high && level >= 4) return skyscraper(r, true);
+      if (high && style === 'plan') return size === 2 ? panelSlab(r, 1.7, 0.7, 9 + level * 2, 2, 2) : panelTower(r, 6 + level * 2, 1);
+      if (high && style === 'markt') return office(r, level, size);
       return high ? apartment(r, level, size) : house(r, level);
     case 'com':
+      if (high && level >= 4) return skyscraper(r, false);
+      if (style === 'plan') return high ? panelSlab(r, size * 0.8, size * 0.5, 4 + level * 2, size, size) : kaufhalle(r, size);
       return high ? office(r, level, size) : shop(r, level);
     case 'ind':
       return factory(r, level, size);
@@ -234,5 +458,17 @@ export function makeProto(kind: BuildingKind, high: boolean, level: number, size
       return waterPump();
     case 'park':
       return park(r);
+    case 'school':
+      return school();
+    case 'store':
+      return kaufhalle(r, 2);
+    case 'kombinat':
+      return kombinat();
+    case 'kulturpalast':
+      return kulturpalast();
+    case 'boerse':
+      return boerse();
+    case 'bigpark':
+      return bigPark(r);
   }
 }

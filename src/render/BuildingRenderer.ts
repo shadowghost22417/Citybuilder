@@ -93,6 +93,7 @@ export class BuildingRenderer {
       ['shop', 0.7, 0.05],
       ['office', 0.28, 0.55],
       ['industrial', 0.75, 0.1],
+      ['panel', 0.88, 0],
     ];
     for (const [style, roughness, metalness] of styles) {
       this.materials.set(style, new THREE.MeshStandardMaterial({
@@ -117,7 +118,7 @@ export class BuildingRenderer {
 
   private key(b: Building): string {
     const high = b.zone !== 0 ? ZONE_INFO[b.zone as 1].high : false;
-    return `${b.kind}|${high}|${b.level}|${b.w}|${b.variant % VARIANTS}`;
+    return `${b.kind}|${high}|${b.level}|${b.w}x${b.d}|${b.variant % VARIANTS}|${b.blueprint ?? ''}|${b.style ?? ''}`;
   }
 
   private batchFor(b: Building): Batch {
@@ -125,7 +126,7 @@ export class BuildingRenderer {
     let batch = this.batches.get(key);
     if (!batch) {
       const high = b.zone !== 0 ? ZONE_INFO[b.zone as 1].high : false;
-      const proto = makeProto(b.kind, high, b.level, b.w, b.variant % VARIANTS);
+      const proto = makeProto({ kind: b.kind, high, level: b.level, w: Math.max(b.w, b.d), d: Math.min(b.w, b.d), variant: b.variant % VARIANTS, blueprint: b.blueprint, style: b.style });
       batch = new Batch(proto.geometry, this.materials.get(proto.style)!, this.group);
       this.batches.set(key, batch);
     }

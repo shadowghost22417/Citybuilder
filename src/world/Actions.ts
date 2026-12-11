@@ -1,6 +1,10 @@
 import { growCapacity, serviceCapacity } from '../buildings/Catalog';
 import { recomputeRoadAccess } from '../roads/Roads';
+import { meetsDoctrine, planFactor, marketFactor } from '../sim/Doctrine';
+import { facingRot } from '../zones/Growth';
 import {
+  BLOCK_INFO,
+  BlockId,
   BULLDOZE_COST,
   GrowKind,
   ROAD_INFO,
@@ -21,7 +25,9 @@ export interface ActionResult {
   message?: string;
 }
 
-const isService = (b: Building) => b.kind === 'power' || b.kind === 'water' || b.kind === 'park';
+/** Placed (not zoned) buildings: services, landmarks and panel blocks. */
+export const isPlaced = (b: Building) => b.zone === Zone.None;
+const isService = isPlaced;
 
 export function spend(world: World, cost: number): boolean {
   if (cost > world.money) {
@@ -140,11 +146,10 @@ export function setZone(world: World, cells: [number, number][], zone: Zone): Ac
   return { ok: changed, cost: 0 };
 }
 
-export function canPlaceService(world: World, kind: ServiceKind, x: number, z: number): { ok: boolean; reason?: string } {
-  const info = SERVICE_INFO[kind];
-  let nearWater = false;
-  for (let dz = 0; dz < info.d; dz++) {
-    for (let dx = 0; dx < info.w; dx++) {
+/** Checks that a w×d footprint is free land (zoned buildings may be replaced). */
+export function checkFootprint(world: World, x: number, z: number, w: number, d: number): { ok: boolean; reason?: string } {
+  for (let dz = 0; dz < d; dz++) {
+    for (let dx = 0; dx < w; dx++) {
       const cx = x + dx;
       const cz = z + dz;
       if (!inBounds(cx, cz)) return { ok: false, reason: 'Außerhalb der Karte' };
@@ -155,6 +160,15 @@ export function canPlaceService(world: World, kind: ServiceKind, x: number, z: n
       if (bid >= 0 && isService(world.buildings.get(bid)!)) return { ok: false, reason: 'Gebäude im Weg' };
     }
   }
+  return { ok: true };
+}
+
+export function canPlaceService(world: World, kind: ServiceKind, x: number, z: number): { ok: boolean; reason?: string } {
+  const info = SERVICE_INFO[kind];
+  if (!meetsDoctrine(world, info.doctrine)) return { ok: false, reason: info.doctrine === 'plan' ? 'Nur mit Doktrin „Plan“' : 'Nur mit Doktrin „Markt“' };
+  let nearWater = false;
+  const fp = checkFootprint(world, x, z, info.w, info.d);
+  if (!fp.ok) return fp;
   if (kind === 'water') {
     for (let dz = -1; dz <= info.d; dz++) {
       for (let dx = -1; dx <= info.w; dx++) {
@@ -176,14 +190,7 @@ export function placeService(world: World, kind: ServiceKind, x: number, z: numb
   }
   const info = SERVICE_INFO[kind];
   if (!spend(world, info.cost)) return { ok: false, cost: info.cost };
-  for (let dz = 0; dz < info.d; dz++) {
-    for (let dx = 0; dx < info.w; dx++) {
-      const i = idx(x + dx, z + dz);
-      if (world.bld[i] >= 0) removeBuilding(world, world.bld[i]);
-      world.zone[i] = Zone.None;
-      world.tree[i] = 0;
-    }
-  }
+  clearFootprint(world, x, z, info.w, info.d);
   addBuilding(world, {
     kind,
     x,
@@ -202,9 +209,82 @@ export function placeService(world: World, kind: ServiceKind, x: number, z: numb
   return { ok: true, cost: info.cost };
 }
 
+function clearFootprint(world: World, x: number, z: number, w: number, d: number): void {
+  for (let dz = 0; dz < d; dz++) {
+    for (let dx = 0; dx < w; dx++) {
+      const i = idx(x + dx, z + dz);
+      if (world.bld[i] >= 0) removeBuilding(world, world.bld[i]);
+      world.zone[i] = Zone.None;
+      world.tree[i] = 0;
+    }
+  }
+}
+
+/** Footprint of a panel block; long blocks can be rotated to run along z. */
+export function blockSize(id: BlockId, rotated: boolean): { w: number; d: number } {
+  const b = BLOCK_INFO[id];
+  return rotated ? { w: b.d, d: b.w } : { w: b.w, d: b.d };
+}
+
+/** Panel blocks are cheaper in a planned economy and pricier on the market. */
+export function blockCost(world: World, id: BlockId): number {
+  return Math.round(BLOCK_INFO[id].cost * (1 - 0.4 * planFactor(world) + 0.4 * marketFactor(world)));
+}
+
+export function canPlaceBlock(world: World, id: BlockId, x: number, z: number, rotated: boolean): { ok: boolean; reason?: string } {
+  const info = BLOCK_INFO[id];
+  if (!meetsDoctrine(world, info.doctrine)) return { ok: false, reason: 'Nur mit Doktrin „Plan“' };
+  const { w, d } = blockSize(id, rotated);
+  const fp = checkFootprint(world, x, z, w, d);
+  if (!fp.ok) return fp;
+  let access = false;
+  for (let dz = 0; dz < d && !access; dz++) for (let dx = 0; dx < w && !access; dx++) access = world.roadDist[idx(x + dx, z + dz)] <= 3;
+  if (!access) return { ok: false, reason: 'Braucht eine Straße in der Nähe' };
+  return { ok: true };
+}
+
+/** Orientation for long blocks: face the nearest road but stay aligned with the long axis. */
+function blockRot(world: World, x: number, z: number, w: number, d: number): number {
+  const r = facingRot(world, x, z, w, d);
+  if (w === d) return r;
+  if (w > d) return r === 1 || r === 3 ? 0 : r;
+  return r === 0 || r === 2 ? 1 : r;
+}
+
+export function placeBlock(world: World, id: BlockId, x: number, z: number, rotated: boolean, quiet = false): ActionResult {
+  const check = canPlaceBlock(world, id, x, z, rotated);
+  if (!check.ok) {
+    if (!quiet) world.events.emit('notify', { text: check.reason!, kind: 'warn' });
+    return { ok: false, cost: 0, message: check.reason };
+  }
+  const cost = blockCost(world, id);
+  if (!spend(world, cost)) return { ok: false, cost };
+  const { w, d } = blockSize(id, rotated);
+  clearFootprint(world, x, z, w, d);
+  const b = addBuilding(world, {
+    kind: 'res',
+    x,
+    z,
+    w,
+    d,
+    rot: blockRot(world, x, z, w, d),
+    zone: Zone.None,
+    level: 1,
+    variant: Math.floor(Math.random() * 1000),
+    capacity: BLOCK_INFO[id].capacity,
+    built: 0,
+  });
+  b.blueprint = id;
+  b.style = 'plan';
+  world.events.emit('buildingChanged', b.id);
+  world.events.emit('zonesChanged');
+  world.events.emit('treesChanged');
+  return { ok: true, cost };
+}
+
 export function addBuilding(
   world: World,
-  p: Pick<Building, 'kind' | 'x' | 'z' | 'w' | 'd' | 'rot' | 'zone' | 'level' | 'variant' | 'capacity' | 'built'>,
+  p: Pick<Building, 'kind' | 'x' | 'z' | 'w' | 'd' | 'rot' | 'zone' | 'level' | 'variant' | 'capacity' | 'built'> & Partial<Pick<Building, 'style'>>,
 ): Building {
   const b: Building = {
     ...p,
@@ -240,7 +320,9 @@ export function removeBuilding(world: World, id: number): void {
 export function growBuilding(world: World, kind: GrowKind, zone: Zone, x: number, z: number, size: number, level: number, rot: number, variant: number): Building {
   const high = ZONE_INFO[zone as 1].high;
   for (let dz = 0; dz < size; dz++) for (let dx = 0; dx < size; dx++) world.tree[idx(x + dx, z + dz)] = 0;
+  const style = planFactor(world) >= 0.5 ? 'plan' : marketFactor(world) >= 0.5 ? 'markt' : 'neutral';
   return addBuilding(world, {
+    style,
     kind,
     x,
     z,

@@ -35,6 +35,12 @@ export function serialize(world: World): string {
     day: world.day,
     demand: world.demand,
     history: world.history,
+    doctrine: world.doctrine,
+    doctrineTarget: world.doctrineTarget,
+    doctrineUnlocked: world.doctrineUnlocked,
+    plan: world.plan,
+    planMood: world.planMood,
+    sandbox: world.sandbox,
   });
 }
 
@@ -60,6 +66,12 @@ export function deserialize(world: World, json: string): void {
   world.day = d.day;
   world.demand = d.demand;
   world.history = d.history ?? [];
+  world.doctrine = d.doctrine ?? 0;
+  world.doctrineTarget = d.doctrineTarget ?? 0;
+  world.doctrineUnlocked = d.doctrineUnlocked ?? false;
+  world.plan = d.plan ?? null;
+  world.planMood = d.planMood ?? 0;
+  world.sandbox = d.sandbox ?? false;
   afterRoadChange(world);
   world.events.emit('worldReset');
 }

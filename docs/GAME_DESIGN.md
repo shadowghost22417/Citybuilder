@@ -16,8 +16,12 @@ Ein Citybuilder, in dem man Straßen baut, Verkehr managt und Zonen für Wohnen 
 7. Verkehr v1: Pendler mit A*-Routen, sichtbare Autos, Auslastung je Abschnitt, Stau-Overlay; Stau senkt Zufriedenheit.
 8. UI: HUD, Werkzeugleiste, Infofenster, Haushalt, Spieltempo, Speichern/Laden.
 
-## Stufe 2 – Die zwei Stadt-Wege (nächster Schritt)
-**Stadtdoktrin** Markt ↔ Plan, freigeschaltet ab ca. 2.000 Einwohnern, wirkbar pro Bezirk.
+## Stufe 2 – Die zwei Stadt-Wege ✅ (umgesetzt)
+**Stadtdoktrin** Markt ↔ Plan, freigeschaltet ab 1.000 Einwohnern, wirkt stadtweit (pro Bezirk folgt in Stufe 4).
+
+Umgesetzt: Doktrin-Regler mit langsamem Wandel, Plattenbauten (5-/9-Geschosser, Punkthochhaus, Wohnriegel), Mikrorayon-Planer, Kombinat, Kulturpalast, Fünfjahresplan, Staatsbetriebe statt Steuern, weniger Autos, Mangelwirtschaft ohne Kaufhalle; Wolkenkratzer, Börse, Stadtpark, Bodenspekulation, Wohlstandsklassen mit Ungleichheit; Schule und Kaufhalle; Baustil passt sich der Doktrin an.
+
+Noch offen (verschoben): eigene Zone „Finanzviertel“, Gentrifizierung als Verdrängung, Kriminalität (kommt mit Polizei in Stufe 4), ÖPNV als Pflicht in der Planstadt (Stufe 3), Paradeboulevard.
 
 *Weg A – Metropole (Markt)*
 - Landwert bestimmt die Höhe: bis zu Wolkenkratzern (Art-déco- und Glas-Varianten).

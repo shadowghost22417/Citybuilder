@@ -2,6 +2,8 @@
 
 Ein 3D-Städtebauspiel im Browser (TypeScript + Three.js). Straßen bauen, Zonen ausweisen, Verkehr managen – und langfristig entscheiden: glitzernde **Markt-Metropole** mit Wolkenkratzern oder gewaltige **Planstadt** mit Plattenbauten und Kombinaten.
 
+![Planstadt mit Mikrorayon und Kulturpalast](docs/screenshots/planstadt.png)
+![Metropole mit Wolkenkratzern](docs/screenshots/metropole.png)
 ![Stadt bei Tag](docs/screenshots/stadt.png)
 ![Verkehrsansicht bei Nacht](docs/screenshots/nacht-verkehr.png)
 
@@ -14,7 +16,7 @@ npm run build      # Typecheck + Produktions-Build nach dist/
 npm test           # Simulations-Tests (Vitest)
 ```
 
-URL-Parameter: `?seed=123` (andere Karte), `?quality=low` (schwächere Grafikkarten).
+URL-Parameter: `?seed=123` (andere Karte), `?quality=low` (schwächere Grafikkarten), `?sandbox=1` (unbegrenztes Geld, alle Gebäude frei).
 
 ## Steuerung
 
@@ -22,7 +24,8 @@ URL-Parameter: `?seed=123` (andere Karte), `?quality=low` (schwächere Grafikkar
 |---|---|
 | Kamera bewegen | `WASD` / Pfeiltasten, mittlere Maustaste ziehen |
 | Drehen / Neigen | `Q` / `E`, rechte Maustaste ziehen |
-| Zoomen | Mausrad, `R` / `F` |
+| Zoomen | Mausrad, `+` / `-` |
+| Plattenbau drehen | `R` |
 | Pause / Tempo | `Leertaste`, `1` `2` `3` |
 | Abriss / Auswahl | `B` / `Esc` |
 
@@ -39,7 +42,18 @@ URL-Parameter: `?seed=123` (andere Karte), `?quality=low` (schwächere Grafikkar
 - **Grafik**: Tag/Nacht-Zyklus mit beleuchteten Fenstern, Himmel, Schatten, Ambient Occlusion, Bloom, Spiegelungen.
 - Speichern/Laden im Browser.
 
-Die komplette Feature-Roadmap (Stadtdoktrin Markt ↔ Plan, Plattenbauten, Mikrorayons, Fünfjahresplan, ÖPNV …) steht in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+## Stufe 2: Metropole oder Planstadt
+
+- **Stadtdoktrin** (ab 1.000 Einwohnern, Menü „🏛️ Doktrin“): Regler von Plan bis Markt; die Gesellschaft ändert sich um 10 Punkte pro Monat.
+- **Plattenbauten** 🏢 direkt platzieren: 5-Geschosser und 9-Geschosser (immer verfügbar), Punkthochhaus und Wohnriegel (Plan). Mit `R` drehen. Rasterfassaden, Mosaik-Giebel, Farbvarianten.
+- **Mikrorayon-Planer** (Plan): Rechteck ziehen → Ringstraße, Plattenbau-Zeilen, Punkthochhäuser, Schule, Kaufhalle und Parks im Innenhof. Bonus-Zufriedenheit, wenn alles da ist.
+- **Planwirtschaft**: Kombinat 🏭, Kulturpalast 🎭, **Fünfjahresplan** mit Produktions- und Wohnungsbauzielen (Prämie oder Unmut), Staatsbetriebe statt Steuern, nur 30 % Autopendler, Wohnungen werden zugeteilt, Mangelwirtschaft ohne Kaufhallen.
+- **Marktwirtschaft**: Bodenspekulation treibt den Landwert, **Wolkenkratzer** (Stufe 4 auf 2×2-Grundstücken), Börse 💹 mit Finanzeinnahmen, großer Stadtpark, höhere Steuererträge – aber arme Haushalte werden unzufrieden (Wohlstandsklassen arm/mittel/reich).
+- Neue öffentliche Gebäude: **Schule** (Bildung) und **Kaufhalle** (Nahversorgung).
+- Gewachsene Gebäude übernehmen den Baustil der Doktrin (Plattenbau-Optik in der Planstadt, Glas in der Metropole).
+- Warnungen bei Strom- und Wasserknappheit; Fehler behoben, durch den Felder neben Straßen manchmal keinen Strom/kein Wasser bekamen.
+
+Die komplette Feature-Roadmap steht in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
 
 ## Projektstruktur
 
@@ -48,8 +62,8 @@ src/
   core/      Events, Zeit, RNG, Speichern/Laden
   world/     Raster-Welt, Konstanten, Kartengenerator, Bau-Aktionen
   roads/     Straßenlinien, Nachbarschaft, Straßenanbindung
-  zones/     Wachstum & Ausbaustufen
-  sim/       Simulation, Nachfrage, Strom/Wasser, Landwert, Verkehr, Wegfindung, Haushalt
+  zones/     Wachstum & Ausbaustufen, Mikrorayon-Planer
+  sim/       Simulation, Doktrin & Fünfjahresplan, Nachfrage, Strom/Wasser, Landwert, Verkehr, Wegfindung, Haushalt
   buildings/ Kapazitäten, prozeduraler Gebäudegenerator
   render/    Three.js: Szene/Licht/Postprocessing, Kamera, Terrain, Straßen, Gebäude, Autos, Overlays
   input/     Werkzeuge (Raycast aufs Raster, Ziehen, Vorschau)

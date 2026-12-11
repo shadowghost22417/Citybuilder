@@ -40,7 +40,7 @@ export function updateUtilities(world: World): void {
   let powerDemand = 0;
   let waterDemand = 0;
   for (const b of world.buildings.values()) {
-    if (b.kind === 'power' || b.kind === 'water' || b.kind === 'park') {
+    if (b.kind === 'power' || b.kind === 'water' || b.kind === 'park' || b.kind === 'bigpark') {
       b.powered = b.watered = true;
       continue;
     }
@@ -84,6 +84,7 @@ function spreadAlongRoads(world: World, grid: Uint8Array): void {
   }
   // Every cell served by a supplied road gets the utility.
   for (let i = 0; i < grid.length; i++) {
+    if (grid[i] === 2) continue; // keep supplied roads marked until every cell is done
     const a = world.roadAccess[i];
     if (a >= 0 && grid[a] === 2) grid[i] = 1;
   }
