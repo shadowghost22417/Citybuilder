@@ -18,6 +18,12 @@ npm test           # Simulations-Tests (Vitest)
 
 URL-Parameter: `?seed=123` (andere Karte), `?quality=low` (schwächere Grafikkarten), `?sandbox=1` (unbegrenztes Geld, alle Gebäude frei).
 
+## Online spielen (GitHub Pages)
+
+Bei jedem Push auf `main` baut der Workflow `.github/workflows/deploy.yml` das Spiel (`npm run build` → Ordner `dist`) und veröffentlicht es auf GitHub Pages.
+Einmalig einrichten: **Settings → Pages → Build and deployment → Source: „GitHub Actions“**.
+Danach ist das Spiel unter `https://<benutzername>.github.io/<repo-name>/` erreichbar.
+
 ## Steuerung
 
 | Aktion | Taste / Maus |
