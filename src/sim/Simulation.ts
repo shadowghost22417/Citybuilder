@@ -7,7 +7,8 @@ import { updateDemand } from './Demand';
 import { applyMonthlyBudget } from './Economy';
 import { updateLandValue } from './LandValue';
 import { updateUtilities } from './Services';
-import { assignCommutes, updateTrafficFlow } from './Traffic';
+import { assignCommutes, jobSector, updateTrafficFlow } from './Traffic';
+import { marketFactor, planFactor, updateDoctrine, wealthOf } from './Doctrine';
 
 const BUILD_DAYS = 6;
 
@@ -47,11 +48,15 @@ export class Simulation {
     const w = this.world;
     updateLandValue(w);
     updateTrafficFlow(w, this.rand);
+    updateDoctrine(w, this.industrialOutput());
     this.updateHappiness();
     monthlyBuildingUpdate(w, this.rand);
     applyMonthlyBudget(w);
     w.history.push({ pop: w.stats.population, money: Math.round(w.money) });
     if (w.history.length > 240) w.history.shift();
+    const st = w.stats;
+    if (st.powerDemand > st.powerSupply && st.powerSupply > 0) w.events.emit('notify', { text: '⚡ Stromknappheit! Baue ein weiteres Kraftwerk.', kind: 'warn' });
+    if (st.waterDemand > st.waterSupply && st.waterSupply > 0) w.events.emit('notify', { text: '💧 Wasserknappheit! Baue eine weitere Wasserpumpe.', kind: 'warn' });
     if (w.money < 0) w.events.emit('notify', { text: 'Die Stadtkasse ist im Minus! Steuern erhöhen oder Kredit aufnehmen.', kind: 'warn' });
     w.events.emit('monthPassed');
     w.events.emit('overlayDataChanged');
@@ -68,9 +73,10 @@ export class Simulation {
       let target = 0;
       const ok = b.powered && b.watered;
       if (b.kind === 'res') {
-        const pull = w.demand.res > -0.2 ? 1 : 0.85;
+        // In a planned economy flats are allocated: people move in regardless of demand.
+        const pull = w.demand.res > -0.2 || planFactor(w) >= 0.3 ? 1 : 0.85;
         target = b.capacity * (ok ? 1 : 0.35) * Math.min(1, 0.35 + b.happiness) * pull;
-      } else if (b.kind === 'com' || b.kind === 'ind') {
+      } else if (jobSector(b)) {
         target = b.capacity * fill * (ok ? 1 : 0.3);
       } else {
         target = b.capacity;
@@ -91,10 +97,13 @@ export class Simulation {
       if (b.kind === 'res') {
         pop += b.occupants;
         happySum += b.happiness * b.occupants;
-      } else if (b.kind === 'com') {
+        continue;
+      }
+      const sector = jobSector(b);
+      if (sector === 'com') {
         jobsCom += b.built >= 1 ? b.capacity : 0;
         employed += b.occupants;
-      } else if (b.kind === 'ind') {
+      } else if (sector === 'ind') {
         jobsInd += b.built >= 1 ? b.capacity : 0;
         employed += b.occupants;
       }
@@ -108,26 +117,68 @@ export class Simulation {
     s.happiness = pop > 0 ? happySum / pop : 0.6;
   }
 
+  /** Monthly industrial output (workers in industry and Kombinate). */
+  industrialOutput(): number {
+    let out = 0;
+    for (const b of this.world.buildings.values()) {
+      if (jobSector(b) === 'ind') out += b.occupants * (b.kind === 'kombinat' ? 1.4 : 1);
+    }
+    return Math.round(out);
+  }
+
   private updateHappiness(): void {
     const w = this.world;
     const s = w.stats;
+    const pf = planFactor(w);
+    const mf = marketFactor(w);
     const unemployment = s.workers > 0 ? Math.max(0, 1 - s.employed / s.workers) : 0;
+    let hasPalace = false;
+    for (const b of w.buildings.values()) if (b.kind === 'kulturpalast' && b.built >= 1) hasPalace = true;
+    let pop = 0;
+    let poor = 0;
+    let rich = 0;
+    let short = 0;
     for (const b of w.buildings.values()) {
-      if (b.kind === 'power' || b.kind === 'water' || b.kind === 'park') continue;
+      if (b.kind !== 'res' && b.kind !== 'com' && b.kind !== 'ind') continue;
       const lv = avgLandValue(w, b);
-      const pol = w.pollution[idx(b.x, b.z)];
-      let h = 0.5 + lv * 0.4 - pol * 0.45;
+      const cell = idx(b.x, b.z);
+      const pol = w.pollution[cell];
+      let h = 0.56 + lv * 0.4 - pol * 0.45;
       if (!b.powered) h -= 0.3;
       if (!b.watered) h -= 0.3;
       if (b.kind === 'res') {
-        h -= (w.taxes.res - 9) * 0.02;
-        h -= unemployment * 0.4;
-        if (b.commute) h -= Math.min(0.25, Math.max(0, b.commuteCost - 25) / 120);
+        // Plan: guaranteed jobs soften unemployment; market: it bites.
+        h -= (w.taxes.res - 9) * 0.02 * (1 - pf);
+        h -= unemployment * 0.4 * (1 - 0.7 * pf);
+        if (b.commute) h -= Math.min(0.25, Math.max(0, b.commuteCost - 35) / 120);
         else if (b.occupants > 0) h -= 0.08;
+        if (w.education[cell]) h += 0.07;
+        const hasShop = w.shops[cell] === 1;
+        if (!hasShop) {
+          h -= 0.04 + 0.12 * pf; // Mangelwirtschaft: queues without a Kaufhalle.
+          short += b.occupants;
+        }
+        // Mikrorayon bonus: school + shop + green space next door.
+        if (b.blueprint && hasShop && w.education[cell] && lv > 0.35) h += 0.06;
+        if (hasPalace) h += 0.05 * Math.max(pf, 0.3);
+        h += w.planMood > 0 ? 0.08 : w.planMood < 0 ? -0.08 : 0;
+        h += 0.04 * pf; // security of tenure in state housing
+        const wealth = wealthOf(lv, b.level);
+        if (wealth === 'arm') {
+          poor += b.occupants;
+          h -= 0.08 * mf; // inequality hits the poor in a market city
+        } else if (wealth === 'reich') {
+          rich += b.occupants;
+          h += 0.06 * mf;
+        }
+        pop += b.occupants;
       } else {
-        h -= (w.taxes[b.kind] - 9) * 0.015;
+        h -= (w.taxes[b.kind] - 9) * 0.015 * (1 - pf);
       }
       b.happiness = Math.max(0, Math.min(1, b.happiness * 0.5 + h * 0.5));
     }
+    s.poor = pop > 0 ? poor / pop : 0;
+    s.rich = pop > 0 ? rich / pop : 0;
+    s.shortage = pop > 0 ? short / pop : 0;
   }
 }

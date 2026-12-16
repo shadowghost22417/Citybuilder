@@ -68,3 +68,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes fade { 0% { opacity: 0; transform: translateY(-6px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 #legend { position: fixed; right: 72px; bottom: 90px; padding: 8px 12px; font-size: 12px; display: none; }
 #legend .grad { width: 160px; height: 8px; border-radius: 4px; margin: 4px 0; }
+
+#flyout { position: fixed; bottom: 86px; left: 50%; transform: translateX(-50%); display: none; gap: 4px; padding: 6px; user-select: none; }
+.tool.locked { opacity: .38; }
+.tool.locked::after { content: '🔒'; position: absolute; top: 2px; right: 3px; font-size: 10px; }
+#doctrine { left: 170px; top: 80px; width: 380px; }
+#doctrine p { margin: 6px 0; line-height: 1.4; }
+.doc-meter { height: 8px; background: linear-gradient(90deg, rgba(224,87,74,.25), rgba(255,255,255,.08), rgba(79,143,240,.25)); }
+#hud-doc-wrap { cursor: pointer; }

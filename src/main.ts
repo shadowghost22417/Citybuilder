@@ -33,6 +33,11 @@ let pendingSeed = seed;
 if (pending) pendingSeed = JSON.parse(pending).seed;
 generateMap(world, pendingSeed);
 world.money = START_MONEY;
+if (params.get('sandbox') === '1') {
+  world.sandbox = true;
+  world.money = 10_000_000;
+  world.doctrineUnlocked = true;
+}
 recomputeRoadAccess(world);
 updateLandValue(world);
 
@@ -84,7 +89,7 @@ const ui = new UI(world, sim, tools, {
     ui.toast('Spielstand geladen.', 'good');
   },
   newGame() {
-    location.search = `?seed=${Math.floor(Math.random() * 100000)}`;
+    location.search = `?seed=${Math.floor(Math.random() * 100000)}${world.sandbox ? '&sandbox=1' : ''}`;
   },
   setQuality(q) {
     localStorage.setItem('citybuilder.quality', q);

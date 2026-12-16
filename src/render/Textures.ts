@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../core/rng';
 
-export type FacadeStyle = 'house' | 'apartment' | 'shop' | 'office' | 'industrial';
+export type FacadeStyle = 'house' | 'apartment' | 'shop' | 'office' | 'industrial' | 'panel';
 
 /** Number of window modules per texture in each direction. */
 export const MODULES = 8;
@@ -23,6 +23,7 @@ const STYLES: Record<FacadeStyle, StyleDef> = {
   shop: { wall: '#ffffff', window: '#3a5168', frame: '#cfcfcf', rect: [0.08, 0.15, 0.92, 0.85], lit: 0.65 },
   office: { wall: '#d8dde2', window: '#2c4a66', rect: [0.04, 0.12, 0.96, 0.92], lit: 0.55 },
   industrial: { wall: '#ffffff', window: '#4b5866', frame: '#bbbbbb', rect: [0.12, 0.3, 0.88, 0.55], lit: 0.35 },
+  panel: { wall: '#ffffff', window: '#3a4552', frame: '#e6e6e6', rect: [0.22, 0.25, 0.78, 0.7], lit: 0.62 },
 };
 
 function draw(style: FacadeStyle, emissive: boolean, seed: number): HTMLCanvasElement {
@@ -39,6 +40,22 @@ function draw(style: FacadeStyle, emissive: boolean, seed: number): HTMLCanvasEl
     for (let x = 0; x < size; x += 4) {
       g.fillStyle = x % 8 === 0 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)';
       g.fillRect(x, 0, 2, size);
+    }
+  }
+  if (!emissive && style === 'panel') {
+    // Prefab panel joints in both directions + loggia columns.
+    g.fillStyle = 'rgba(0,0,0,0.16)';
+    for (let m = 0; m < MODULES; m++) {
+      g.fillRect(0, m * PX, size, 1.5);
+      g.fillRect(m * PX, 0, 1.5, size);
+    }
+    for (let mx = 2; mx < MODULES; mx += 4) {
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fillRect(mx * PX, 0, PX, size);
+      for (let my = 0; my < MODULES; my++) {
+        g.fillStyle = 'rgba(255,255,255,0.55)';
+        g.fillRect(mx * PX + 1, my * PX + PX * 0.72, PX - 2, PX * 0.24);
+      }
     }
   }
   if (!emissive) {

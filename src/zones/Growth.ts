@@ -1,4 +1,5 @@
-import { LEVEL_THRESHOLDS, growCapacity } from '../buildings/Catalog';
+import { LEVEL_THRESHOLDS, growCapacity, maxLevel } from '../buildings/Catalog';
+import { marketFactor, planFactor } from '../sim/Doctrine';
 import { growBuilding, removeBuilding } from '../world/Actions';
 import { GrowKind, RoadType, SIZE, ZONE_INFO, Zone, idx, inBounds } from '../world/constants';
 import type { Building, World } from '../world/World';
@@ -82,8 +83,9 @@ export function growthTick(world: World, rand: () => number): void {
 /** Monthly: level up thriving buildings, abandon ones without services. */
 export function monthlyBuildingUpdate(world: World, rand: () => number): void {
   const remove: number[] = [];
+  const market = marketFactor(world);
   for (const b of world.buildings.values()) {
-    if (b.kind !== 'res' && b.kind !== 'com' && b.kind !== 'ind') continue;
+    if (b.zone === Zone.None) continue;
     const hasRoad = world.roadDist[idx(b.x, b.z)] <= 3 || hasAnyAccess(world, b);
     if (!b.powered || !b.watered || !hasRoad) b.troubled++;
     else b.troubled = Math.max(0, b.troubled - 1);
@@ -91,12 +93,18 @@ export function monthlyBuildingUpdate(world: World, rand: () => number): void {
       remove.push(b.id);
       continue;
     }
-    if (b.level < 3 && b.built >= 1 && b.troubled === 0) {
+    // Under the plan, private shops and offices stagnate (no level-ups for commerce).
+    if (b.kind === 'com' && planFactor(world) >= 0.5) continue;
+    const high = ZONE_INFO[b.zone as 1].high;
+    if (b.level < maxLevel(high, b.w * b.d, market) && b.built >= 1 && b.troubled === 0) {
       const v = avgLandValue(world, b);
-      const full = b.capacity > 0 && b.occupants / b.capacity > 0.85;
+      const full = b.capacity > 0 && b.occupants / b.capacity > (b.kind === 'res' ? 0.78 : 0.68);
       if (v >= LEVEL_THRESHOLDS[b.level] && full && b.happiness > 0.55 && rand() < 0.12) {
         b.level++;
-        b.capacity = growCapacity(b.kind, ZONE_INFO[b.zone as 1].high, b.level, b.w * b.d);
+        b.capacity = growCapacity(b.kind as GrowKind, high, b.level, b.w * b.d);
+        // Rebuilding adopts the current architectural style of the city.
+        b.style = planFactor(world) >= 0.5 ? 'plan' : market >= 0.5 ? 'markt' : b.style;
+        if (b.level === 4) world.events.emit('notify', { text: '🏙️ Ein Wolkenkratzer wächst in den Himmel!', kind: 'good' });
         b.built = 0.35;
         world.events.emit('buildingChanged', b.id);
       }

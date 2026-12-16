@@ -70,8 +70,8 @@ export class CameraController {
     if (k.has('d') || k.has('arrowright')) this.pan(speed, 0);
     if (k.has('q')) this.yaw += dt * 1.6;
     if (k.has('e')) this.yaw -= dt * 1.6;
-    if (k.has('r')) this.goalDistance = Math.max(8, this.goalDistance * (1 - dt * 1.5));
-    if (k.has('f')) this.goalDistance = Math.min(220, this.goalDistance * (1 + dt * 1.5));
+    if (k.has('+') || k.has('=')) this.goalDistance = Math.max(8, this.goalDistance * (1 - dt * 1.5));
+    if (k.has('-')) this.goalDistance = Math.min(220, this.goalDistance * (1 + dt * 1.5));
     this.distance += (this.goalDistance - this.distance) * Math.min(1, dt * 10);
     const c = this.camera;
     const horiz = Math.cos(this.pitch) * this.distance;

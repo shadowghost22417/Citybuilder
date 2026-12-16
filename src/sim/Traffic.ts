@@ -1,10 +1,20 @@
 import { accessRoad } from '../zones/Growth';
-import { ROAD_INFO, RoadType } from '../world/constants';
+import { ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind } from '../world/constants';
+import { planFactor } from './Doctrine';
 import type { Building, World } from '../world/World';
 import { findPath } from './Pathfinding';
 
-/** Share of residents who commute by car (public transport comes later). */
-export const CAR_SHARE = 0.8;
+/** Share of residents who commute by car. Planned cities have few private cars. */
+export function carShare(world: World): number {
+  return 0.8 - 0.5 * planFactor(world);
+}
+
+/** Job sector of a building, if it offers work places. */
+export function jobSector(b: Building): 'com' | 'ind' | null {
+  if (b.kind === 'com' || b.kind === 'ind') return b.kind;
+  if (b.kind === 'res') return null;
+  return SERVICE_INFO[b.kind as ServiceKind].sector ?? null;
+}
 
 let cursor = 0;
 
@@ -14,7 +24,7 @@ export function assignCommutes(world: World, rand: () => number, budget: number)
   const jobs: Building[] = [];
   for (const b of world.buildings.values()) {
     if (b.kind === 'res') homes.push(b);
-    else if ((b.kind === 'com' || b.kind === 'ind') && b.built >= 1) jobs.push(b);
+    else if (jobSector(b) && b.built >= 1) jobs.push(b);
   }
   if (homes.length === 0) return;
   let done = 0;
@@ -55,9 +65,10 @@ export function assignCommutes(world: World, rand: () => number, budget: number)
 /** Monthly: sums commuter trips onto roads; lets some commuters re-route. */
 export function updateTrafficFlow(world: World, rand: () => number): void {
   const flow = new Float32Array(world.traffic.length);
+  const share = carShare(world);
   for (const b of world.buildings.values()) {
     if (b.kind !== 'res' || !b.commute) continue;
-    const trips = b.occupants * 0.55 * CAR_SHARE;
+    const trips = b.occupants * 0.55 * share;
     for (const c of b.commute) flow[c] += trips;
   }
   // Smooth so routes don't oscillate wildly.
