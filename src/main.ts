@@ -32,10 +32,22 @@ const shortSide = Math.min(screen.width, screen.height, window.innerWidth, windo
 const isPhone = touchDevice && shortSide < 600;
 const quality = (params.get('quality') ?? localStorage.getItem('citybuilder.quality') ?? (isPhone ? 'low' : 'high')) as Quality;
 const PENDING = 'citybuilder.pendingLoad';
+/**
+ * Emergency save written when the page reloads itself (quality switch, lost graphics context).
+ * Kept in localStorage so it also survives when Safari blocks the tab and the game is reopened in a new one.
+ */
+const RESCUE = 'citybuilder.rescue';
+const VIEW = 'citybuilder.view';
 
 const world = new World();
 // A pending load from another map seed must use that seed for terrain.
-const pending = sessionStorage.getItem(PENDING);
+let pending = sessionStorage.getItem(PENDING);
+// Removed only once the game is running, so a failed start keeps it for the next try.
+const rescue = localStorage.getItem(RESCUE);
+if (!pending && rescue) {
+  const { at, json } = JSON.parse(rescue) as { at: number; json: string };
+  if (Date.now() - at < 60 * 60 * 1000) pending = json;
+}
 let pendingSeed = seed;
 if (pending) pendingSeed = JSON.parse(pending).seed;
 generateMap(world, pendingSeed);
@@ -69,7 +81,41 @@ if (pending) {
   addOutsideConnection(world);
   updateUtilities(world);
   updateLandValue(world);
+  const view = sessionStorage.getItem(VIEW);
+  sessionStorage.removeItem(VIEW);
+  if (view) r.cam.setView(JSON.parse(view));
 }
+
+/**
+ * Restarts the page with the given quality, keeping the city and the camera.
+ * Switching the render pipeline in place needs both pipelines in GPU memory for a moment,
+ * which makes iPad Safari drop the WebGL context (black screen) – a fresh start avoids that.
+ */
+function restartWith(q: Quality): void {
+  localStorage.setItem('citybuilder.quality', q);
+  localStorage.setItem(RESCUE, JSON.stringify({ at: Date.now(), json: serialize(world) }));
+  const c = r.cam;
+  sessionStorage.setItem(VIEW, JSON.stringify({ x: c.target.x, z: c.target.z, distance: c.goalDistance, yaw: c.yaw, pitch: c.pitch }));
+  const next = new URLSearchParams(location.search);
+  next.delete('quality');
+  next.set('seed', String(world.seed));
+  location.search = next.toString();
+}
+
+// The GPU dropped our context (out of memory, app switch …): save, then restart on low quality.
+r.onContextLost = () => {
+  const losses = Number(sessionStorage.getItem('citybuilder.losses') ?? 0) + 1;
+  sessionStorage.setItem('citybuilder.losses', String(losses));
+  const box = document.createElement('div');
+  box.id = 'boot';
+  box.innerHTML = losses > 2
+    ? '<h1>Grafik nicht verfügbar</h1><div>Safari hat die 3D-Grafik gesperrt. Dein Spiel ist gesichert: diesen Tab schließen und die Seite in einem neuen Tab öffnen.</div>'
+    : '<h1>Grafikspeicher voll</h1><div>Dein Spiel ist gesichert – es startet gleich mit Grafik „Niedrig“ neu …</div>';
+  document.body.append(box);
+  localStorage.setItem(RESCUE, JSON.stringify({ at: Date.now(), json: serialize(world) }));
+  if (losses <= 2) setTimeout(() => restartWith('low'), 1200);
+};
+window.setTimeout(() => sessionStorage.removeItem('citybuilder.losses'), 60_000);
 
 let dayMode: 'cycle' | 'day' | 'night' = 'cycle';
 let dayTime = 0.38;
@@ -104,8 +150,7 @@ const ui = new UI(world, sim, tools, {
     location.search = `?seed=${Math.floor(Math.random() * 100000)}${world.sandbox ? '&sandbox=1' : ''}`;
   },
   setQuality(q) {
-    localStorage.setItem('citybuilder.quality', q);
-    r.setQuality(q);
+    restartWith(q);
   },
   setDayMode(m) {
     dayMode = m;
@@ -146,6 +191,7 @@ function frame(time: number): void {
 }
 requestAnimationFrame(frame);
 document.getElementById('boot')?.remove();
+localStorage.removeItem(RESCUE);
 
 // Debug / test hook.
 (window as unknown as Record<string, unknown>).__game = { world, sim, actions: Actions, renderer: r, cars, serialize, ui, tools, transit: TransitSim };

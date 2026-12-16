@@ -19,10 +19,15 @@
         function show(msg) {
           var box = document.getElementById('boot');
           if (!box) return;
-          var hint = /webgl/i.test(msg)
-            ? 'Dein Browser/Gerät kann kein WebGL starten. Hardwarebeschleunigung aktivieren oder anderen Browser (Chrome, Firefox, Safari) probieren.'
+          var gl = /webgl|getShaderPrecisionFormat|getParameter|context/i.test(msg);
+          var hint = gl
+            ? 'Die 3D-Grafik ist gerade nicht verfügbar – meist hat Safari sie nach vollem Grafikspeicher für diesen Tab gesperrt. ' +
+              '<b>Diesen Tab schließen und das Spiel in einem neuen Tab öffnen</b> (hilft das nicht: Safari ganz beenden). Dein letzter Stand wird wiederhergestellt, die Grafik startet auf „Niedrig“.'
             : 'Bitte Seite neu laden. Falls es bleibt: diese Meldung als Screenshot schicken.';
-          box.innerHTML = '<h1>Spiel konnte nicht starten</h1><div>' + hint + '</div><div class="err"></div>';
+          // Next start uses the light pipeline.
+          if (gl) try { localStorage.setItem('citybuilder.quality', 'low'); } catch (err) {}
+          box.innerHTML = '<h1>Spiel konnte nicht starten</h1><div>' + hint + '</div><div class="err"></div>' +
+            '<button onclick="location.reload()" style="font:inherit;padding:10px 22px;border-radius:9px;border:1px solid #fff3;background:#ffffff14;color:inherit">Neu laden</button>';
           box.querySelector('.err').textContent = msg;
         }
         window.addEventListener('error', function (e) { show((e.message || 'Fehler') + (e.filename ? '\n' + e.filename + ':' + e.lineno : '')); });
@@ -36,7 +41,7 @@
         }, 20000);
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-BzBR33wu.js"></script>
+    <script type="module" crossorigin src="./assets/index-BxLv_ICy.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-C9QTnbjb.css">
   </head>
   <body>

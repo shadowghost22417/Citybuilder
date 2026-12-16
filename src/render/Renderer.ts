@@ -24,6 +24,8 @@ export class Renderer {
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private lastEnvSun = -99;
   quality: Quality;
+  /** Called when the browser takes the WebGL context away. */
+  onContextLost: () => void = () => {};
   /** 0 = day, 1 = night. */
   night = 0;
 
@@ -39,6 +41,10 @@ export class Renderer {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.onContextLost();
+    });
     this.cam = new CameraController(this.renderer.domElement);
 
     this.scene.fog = new THREE.Fog(0xc9d8e6, 180, 520);
@@ -54,7 +60,8 @@ export class Renderer {
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
 
     this.sun.castShadow = true;
-    const shadowSize = quality === 'high' ? 4096 : 2048;
+    // Tablets share little GPU memory: a 4096² shadow map alone needs 64 MB.
+    const shadowSize = quality === 'high' && !touch ? 4096 : quality === 'high' || !touch ? 2048 : 1024;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
@@ -106,17 +113,6 @@ export class Renderer {
 
   private pixelRatio(q: Quality): number {
     return Math.min(window.devicePixelRatio, q === 'low' || this.touch ? 1.5 : 2);
-  }
-
-  setQuality(q: Quality): void {
-    if (q === this.quality) return;
-    this.quality = q;
-    this.sun.shadow.mapSize.set(q === 'high' ? 4096 : 2048, q === 'high' ? 4096 : 2048);
-    this.sun.shadow.map?.dispose();
-    this.sun.shadow.map = null;
-    this.renderer.setPixelRatio(this.pixelRatio(q));
-    this.setupPipeline();
-    this.resize();
   }
 
   resize(): void {
