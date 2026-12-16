@@ -4,10 +4,35 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Citybuilder – Metropole oder Planstadt</title>
-    <script type="module" crossorigin src="./assets/index-BEICYeOK.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-A0IOz9jD.css">
+    <style>#boot{z-index:9999;color:#e8eef4;text-align:center;background:#1d2630;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;font:16px/1.5 system-ui,sans-serif;display:flex;position:fixed;inset:0}#boot h1{margin:0;font-size:22px}#boot .err{color:#ffb4a8;white-space:pre-wrap;word-break:break-word;max-width:640px;font:13px/1.4 ui-monospace,monospace}</style>
+    <script>
+      // Runs before the game: shows load progress and any startup error on the page instead of a blank screen.
+      (function () {
+        function show(msg) {
+          var box = document.getElementById('boot');
+          if (!box) return;
+          var hint = /webgl/i.test(msg)
+            ? 'Dein Browser/Gerät kann kein WebGL starten. Hardwarebeschleunigung aktivieren oder anderen Browser (Chrome, Firefox, Safari) probieren.'
+            : 'Bitte Seite neu laden. Falls es bleibt: diese Meldung als Screenshot schicken.';
+          box.innerHTML = '<h1>Spiel konnte nicht starten</h1><div>' + hint + '</div><div class="err"></div>';
+          box.querySelector('.err').textContent = msg;
+        }
+        window.addEventListener('error', function (e) { show((e.message || 'Fehler') + (e.filename ? '\n' + e.filename + ':' + e.lineno : '')); });
+        window.addEventListener('unhandledrejection', function (e) { show(String(e.reason && (e.reason.stack || e.reason))); });
+        setTimeout(function () {
+          var box = document.getElementById('boot');
+          if (box && !box.querySelector('.err')) box.querySelector('div').textContent = 'Lädt immer noch … (langsame Verbindung oder schwaches Gerät)';
+        }, 20000);
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-BOSvXRLI.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C6LSg6ZR.css">
   </head>
   <body>
+    <div id="boot"><h1>Citybuilder</h1><div>Spiel wird geladen …</div></div>
+    <script nomodule>
+      document.getElementById('boot').innerHTML = '<h1>Browser zu alt</h1><div>Bitte einen aktuellen Browser verwenden.</div>';
+    </script>
     <div id="app"></div>
   </body>
 </html>

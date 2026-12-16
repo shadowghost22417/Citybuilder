@@ -23,7 +23,9 @@ import { updateLandValue } from './sim/LandValue';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || 7;
-const quality = (params.get('quality') ?? localStorage.getItem('citybuilder.quality') ?? 'high') as Quality;
+// Phones and tablets start on low quality: the full post-processing chain is too heavy for most mobile GPUs.
+const isMobile = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 600;
+const quality = (params.get('quality') ?? localStorage.getItem('citybuilder.quality') ?? (isMobile ? 'low' : 'high')) as Quality;
 const PENDING = 'citybuilder.pendingLoad';
 
 const world = new World();
@@ -130,6 +132,7 @@ function frame(time: number): void {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+document.getElementById('boot')?.remove();
 
 // Debug / test hook.
 (window as unknown as Record<string, unknown>).__game = { world, sim, actions: Actions, renderer: r, cars, serialize, ui };
