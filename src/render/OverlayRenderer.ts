@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SIZE } from '../world/constants';
 import type { World } from '../world/World';
 
-export type OverlayKind = 'none' | 'traffic' | 'landValue' | 'pollution' | 'power' | 'water';
+export type OverlayKind = 'none' | 'traffic' | 'landValue' | 'pollution' | 'power' | 'water' | 'transit';
 
 /** Heat-map plane over the map, driven by a DataTexture. */
 export class OverlayRenderer {
@@ -28,7 +28,7 @@ export class OverlayRenderer {
 
   set(kind: OverlayKind): void {
     this.kind = kind;
-    this.mesh.visible = kind !== 'none' && kind !== 'traffic';
+    this.mesh.visible = kind !== 'none' && kind !== 'traffic' && kind !== 'transit';
     this.refresh();
   }
 

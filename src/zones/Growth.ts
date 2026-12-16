@@ -95,6 +95,8 @@ export function monthlyBuildingUpdate(world: World, rand: () => number): void {
     }
     // Under the plan, private shops and offices stagnate (no level-ups for commerce).
     if (b.kind === 'com' && planFactor(world) >= 0.5) continue;
+    // Shops only grow with a steady supply of goods.
+    if (b.kind === 'com' && (b.goods ?? 1) < 0.5) continue;
     const high = ZONE_INFO[b.zone as 1].high;
     if (b.level < maxLevel(high, b.w * b.d, market) && b.built >= 1 && b.troubled === 0) {
       const v = avgLandValue(world, b);

@@ -63,7 +63,8 @@ export function updateLandValue(world: World): void {
     const t = world.road[i] as RoadType;
     if (t === RoadType.None) continue;
     const c = world.traffic[i] / ROAD_INFO[t].capacity;
-    if (c > 0.6) splat(noise, (i % SIZE) + 0.5, ((i / SIZE) | 0) + 0.5, 3, (c - 0.6) * 0.25);
+    if (t === RoadType.Highway) splat(noise, (i % SIZE) + 0.5, ((i / SIZE) | 0) + 0.5, 5, 0.05 + Math.min(1, c) * 0.08);
+    else if (c > 0.6) splat(noise, (i % SIZE) + 0.5, ((i / SIZE) | 0) + 0.5, 3, (c - 0.6) * 0.25);
   }
   // Market cities: speculation pushes land prices up.
   const speculation = 0.12 * marketFactor(world);

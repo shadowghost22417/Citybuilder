@@ -29,6 +29,21 @@ Der Workflow `.github/workflows/ci.yml` prüft bei jedem Push, dass die Tests la
 
 ## Steuerung
 
+**iPad / Touch**
+
+| Aktion | Geste |
+|---|---|
+| Bauen (Straßen, Zonen, Abriss, Einbahnstraße) | 1 Finger ziehen |
+| Karte verschieben | 2 Finger ziehen (im Info-Werkzeug und bei Einzelgebäuden/Linien auch 1 Finger) |
+| Zoomen / Drehen | 2 Finger auseinander-/zusammenziehen / drehen |
+| Neigen | 3 Finger hoch/runter |
+| Gebäude bauen | antippen = Vorschau mit Kosten, nochmal tippen oder ✓ = bauen |
+| Plattenbau drehen / Abbrechen | Buttons ↻ / ✕ unten rechts |
+
+Tipp: In Safari „Teilen → Zum Home-Bildschirm“ – dann startet das Spiel im Vollbild wie eine App.
+
+**Tastatur / Maus**
+
 | Aktion | Taste / Maus |
 |---|---|
 | Kamera bewegen | `WASD` / Pfeiltasten, mittlere Maustaste ziehen |
@@ -37,6 +52,7 @@ Der Workflow `.github/workflows/ci.yml` prüft bei jedem Push, dass die Tests la
 | Plattenbau drehen | `R` |
 | Pause / Tempo | `Leertaste`, `1` `2` `3` |
 | Abriss / Auswahl | `B` / `Esc` |
+| ÖPNV-Linie fertigstellen | `Enter` |
 
 ## Was schon spielbar ist (Stufe 1)
 
@@ -61,6 +77,22 @@ Der Workflow `.github/workflows/ci.yml` prüft bei jedem Push, dass die Tests la
 - Neue öffentliche Gebäude: **Schule** (Bildung) und **Kaufhalle** (Nahversorgung).
 - Gewachsene Gebäude übernehmen den Baustil der Doktrin (Plattenbau-Optik in der Planstadt, Glas in der Metropole).
 - Warnungen bei Strom- und Wasserknappheit; Fehler behoben, durch den Felder neben Straßen manchmal keinen Strom/kein Wasser bekamen.
+
+## Stufe 3: Verkehr, ÖPNV, Güter und iPad
+
+- **iPad-Steuerung**: Gesten für Kamera, Tippen zum Bauen, Buttons ↻ ✓ ✕ statt Tastatur, größere Bedienelemente, Layout für Hoch- und Querformat, Vollbild-Web-App mit eigenem Symbol. Grafik „Hoch“ auf dem iPad mit leichterer Kantenglättung/AO, Handys starten auf „Niedrig“.
+- **Autobahn** 🛤️ (ab 2.000 Einwohnern): 900 Fahrzeuge Kapazität, doppelt so schnell, Leitplanken; Auffahrten nur über Alleen, erschließt keine Grundstücke und ist laut.
+- **Einbahnstraßen** ⬆️: in Fahrtrichtung über Straßen ziehen (+50 % Kapazität, Pfeile auf der Fahrbahn); Pendler und LKW fahren nie dagegen, der Heimweg wird eigens berechnet.
+- **Güterverkehr** 🚚: Industrie produziert Waren, LKW beliefern das nächstgelegene Gewerbe. Gewerbe ohne Ware verliert Kunden und wächst nicht.
+- **Außenanbindung** 🌍: Autobahn am linken Kartenrand. Überschuss wird exportiert (Einnahmen, in der Planstadt zählt er für den Fünfjahresplan), fehlende Ware importiert (Kosten). Alte Spielstände bekommen die Anbindung automatisch.
+- **ÖPNV-Linien** 🚏:
+  - **Bus**, **Straßenbahn** (ab 800 Einwohnern, legt Gleise) und **Metro** (ab 4.000, Tunnel).
+  - Haltestellen nacheinander antippen, ✓ = Rundkurs.
+  - Pendler ohne Auto fahren mit, wenn Haltestellen höchstens 5 Felder von Wohnung und Arbeit entfernt sind (1 Umstieg möglich). Autofahrer steigen um, wenn die Bahn schneller ist. Ohne Auto und ohne Linie bleibt nur ein langer Fußweg.
+  - In der **Planstadt** (30 % Autos) ist der ÖPNV deshalb Pflicht und billiger, die Tickets sind subventioniert.
+  - Menü „🚏 Linien“: Fahrgäste, Auslastung, Fahrzeuge +/−, Linie einstellen. Neue Ansicht „ÖPNV“ mit farbigen Linien.
+- Infopanel zeigt Pendelmix (🚗/🚏/🚶), Linien, Warenversorgung; Haushalt zeigt Handel und ÖPNV-Kosten.
+- Spielstände von Stufe 1/2 laden weiterhin.
 
 Die komplette Feature-Roadmap steht in [design/GAME_DESIGN.md](design/GAME_DESIGN.md).
 

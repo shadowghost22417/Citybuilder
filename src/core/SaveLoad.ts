@@ -1,6 +1,7 @@
 import { afterRoadChange } from '../world/Actions';
 import type { Building, World } from '../world/World';
 
+// The key stays the same across format versions; `v` inside says what the save contains.
 const KEY = 'citybuilder.save.v1';
 
 function toB64(arr: ArrayBufferView): string {
@@ -17,9 +18,9 @@ function fromB64<T extends Uint8Array | Int32Array | Float32Array>(s: string, ta
 }
 
 export function serialize(world: World): string {
-  const buildings = [...world.buildings.values()].map((b) => ({ ...b, commute: null }));
+  const buildings = [...world.buildings.values()].map((b) => ({ ...b, commute: null, commuteBack: null }));
   return JSON.stringify({
-    v: 1,
+    v: 2,
     seed: world.seed,
     terrain: toB64(world.terrain),
     road: toB64(world.road),
@@ -41,6 +42,12 @@ export function serialize(world: World): string {
     plan: world.plan,
     planMood: world.planMood,
     sandbox: world.sandbox,
+    oneway: toB64(world.oneway),
+    tramTrack: toB64(world.tramTrack),
+    metroTunnel: toB64(world.metroTunnel),
+    lines: world.lines.map((l) => ({ ...l, riders: Math.round(l.riders) })),
+    nextLineId: world.nextLineId,
+    outside: world.outside,
   });
 }
 
@@ -72,6 +79,16 @@ export function deserialize(world: World, json: string): void {
   world.plan = d.plan ?? null;
   world.planMood = d.planMood ?? 0;
   world.sandbox = d.sandbox ?? false;
+  // Stage 3 (v2) fields; v1 saves start without them.
+  world.oneway.fill(0);
+  world.tramTrack.fill(0);
+  world.metroTunnel.fill(0);
+  if (d.oneway) fromB64(d.oneway, world.oneway);
+  if (d.tramTrack) fromB64(d.tramTrack, world.tramTrack);
+  if (d.metroTunnel) fromB64(d.metroTunnel, world.metroTunnel);
+  world.lines = d.lines ?? [];
+  world.nextLineId = d.nextLineId ?? 1;
+  world.outside = d.outside ?? [];
   afterRoadChange(world);
   world.events.emit('worldReset');
 }

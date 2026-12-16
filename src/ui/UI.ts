@@ -2,7 +2,8 @@ import { formatDate } from '../core/Time';
 import { computeBudget, LOAN_MAX, LOAN_STEP, repayLoan, takeLoan } from '../sim/Economy';
 import type { Simulation } from '../sim/Simulation';
 import { congestion } from '../sim/Traffic';
-import { BLOCK_INFO, BlockId, DOCTRINE_UNLOCK_POP, DoctrineReq, ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind, ZONE_INFO, Zone, idx } from '../world/constants';
+import { roadCapacity } from '../roads/Roads';
+import { BLOCK_INFO, BlockId, DOCTRINE_UNLOCK_POP, HIGHWAY_UNLOCK_POP, DoctrineReq, ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind, ZONE_INFO, Zone, idx } from '../world/constants';
 import { doctrineLabel, marketFactor, meetsDoctrine, monthIndex, planFactor, WEALTH_NAME, wealthOf } from '../sim/Doctrine';
 import { blockCost } from '../world/Actions';
 import { carShare } from '../sim/Traffic';
@@ -11,6 +12,7 @@ import type { Building, World } from '../world/World';
 import type { OverlayKind } from '../render/OverlayRenderer';
 import { ToolId, Tools, toolKey } from '../input/Tools';
 import { growCapacity } from '../buildings/Catalog';
+import { TRANSIT_INFO, TransitMode, WALK_RADIUS, lineCapacity, lineName, removeLine, setVehicles, transitBudget, transitRiders } from '../sim/Transit';
 
 const eur = (v: number) => `${Math.round(v).toLocaleString('de-DE')} €`;
 const pct = (v: number) => `${Math.round(v * 100)} %`;
@@ -22,7 +24,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''):
   return e;
 };
 
-interface ToolDef { tool: ToolId; icon: string; label: string; title: string; swatch?: number; doctrine?: DoctrineReq }
+interface ToolDef { tool: ToolId; icon: string; label: string; title: string; swatch?: number; doctrine?: DoctrineReq; minPop?: number }
 interface Category { id: string; icon: string; label: string; tools: ToolDef[] }
 
 export interface UICallbacks {
@@ -42,6 +44,7 @@ export class UI {
   private info = el('div', 'panel window');
   private budget = el('div', 'panel window');
   private doctrineWin = el('div', 'panel window');
+  private linesWin = el('div', 'panel window');
   private flyout = el('div', 'panel');
   private categories: Category[] = [];
   private openCategory: string | null = null;
@@ -49,6 +52,11 @@ export class UI {
   private toolDefs = new Map<string, ToolDef>();
   private help = el('div', 'panel window');
   private legend = el('div', 'panel');
+  /** Context buttons for touch: rotate, confirm, cancel (keyboard-free play). */
+  private actions = el('div', 'panel');
+  private actRotate = el('button', 'tool', '↻<small>Drehen</small>');
+  private actOk = el('button', 'tool ok', '✓<small>Bauen</small>');
+  private actCancel = el('button', 'tool', '✕<small>Abbrechen</small>');
   readonly tooltip = el('div');
   private toasts = el('div');
   private toolButtons = new Map<string, HTMLButtonElement>();
@@ -68,12 +76,21 @@ export class UI {
     this.info.id = 'info';
     this.budget.id = 'budget';
     this.doctrineWin.id = 'doctrine';
+    this.linesWin.id = 'lines';
     this.flyout.id = 'flyout';
     this.help.id = 'help';
     this.legend.id = 'legend';
     this.tooltip.id = 'tooltip';
     this.toasts.id = 'toasts';
-    document.body.append(this.flyout, this.doctrineWin, this.top, this.toolbar, this.side, this.menu, this.info, this.budget, this.help, this.legend, this.tooltip, this.toasts);
+    this.actions.id = 'actions';
+    this.actRotate.onclick = () => this.tools.rotate();
+    this.actOk.onclick = () => this.tools.confirm();
+    this.actCancel.onclick = () => {
+      this.tools.cancel();
+      if (this.tools.tool.type === 'select') this.closeFlyout();
+    };
+    this.actions.append(this.actRotate, this.actOk, this.actCancel);
+    document.body.append(this.actions, this.linesWin, this.flyout, this.doctrineWin, this.top, this.toolbar, this.side, this.menu, this.info, this.budget, this.help, this.legend, this.tooltip, this.toasts);
     this.buildToolbar();
     this.buildSide();
     this.buildMenu();
@@ -108,6 +125,8 @@ export class UI {
         id: 'roads', icon: '🛣️', label: 'Straßen', tools: [
           { tool: { type: 'road', road: RoadType.Street }, icon: '🛣️', label: 'Straße', title: `Straße – ${ROAD_INFO[1].cost} €/Feld, ziehen zum Bauen` },
           { tool: { type: 'road', road: RoadType.Avenue }, icon: '🌳', label: 'Allee', title: `Allee (4 Spuren, mehr Kapazität) – ${ROAD_INFO[2].cost} €/Feld` },
+          { tool: { type: 'road', road: RoadType.Highway }, icon: '🛤️', label: 'Autobahn', minPop: HIGHWAY_UNLOCK_POP, title: `Autobahn – ${ROAD_INFO[3].cost} €/Feld, sehr schnell, Auffahrt nur über Alleen, keine Zonen, laut` },
+          { tool: { type: 'oneway' }, icon: '⬆️', label: 'Einbahn', title: 'Einbahnstraße: in Fahrtrichtung über bestehende Straßen ziehen (+50 % Kapazität). Gleiche Richtung nochmal = aufheben.' },
         ],
       },
       {
@@ -131,6 +150,15 @@ export class UI {
           blk('riegel', '🧱', 'Riegel'),
           { tool: { type: 'mikrorayon' }, icon: '🏘️', label: 'Mikrorayon', title: 'Mikrorayon: ganzes Wohnviertel mit Ringstraße, Plattenbauten, Schule, Kaufhalle und Parks auf einmal planen (Rechteck ziehen).', doctrine: 'plan' },
         ],
+      },
+      {
+        id: 'transit', icon: '🚏', label: 'ÖPNV', tools: (['bus', 'tram', 'metro'] as TransitMode[]).map((m) => ({
+          tool: { type: 'line', mode: m } as ToolId,
+          icon: TRANSIT_INFO[m].icon,
+          label: { bus: 'Bus', tram: 'Tram', metro: 'Metro' }[m],
+          minPop: TRANSIT_INFO[m].minPop || undefined,
+          title: `${TRANSIT_INFO[m].name}-Linie: Haltestellen nacheinander auf Straßen antippen, ✓ = fertig (Rundkurs). Haltestelle ${eur(TRANSIT_INFO[m].stopCost)}${TRANSIT_INFO[m].cellCost ? `, ${m === 'tram' ? 'Gleise' : 'Tunnel'} ${eur(TRANSIT_INFO[m].cellCost)}/Feld` : ''}, Fahrzeug ${eur(TRANSIT_INFO[m].vehicleCost)}, ${TRANSIT_INFO[m].capacity} Fahrgäste/Monat je Fahrzeug.`,
+        })),
       },
       { id: 'public', icon: '🏫', label: 'Öffentlich', tools: [svc('park', '🌲', 'Park'), svc('school', '🏫', 'Schule'), svc('store', '🛒', 'Kaufhalle')] },
       {
@@ -180,7 +208,11 @@ export class UI {
       b.innerHTML = d.swatch !== undefined ? `<span class="swatch" style="background:#${d.swatch.toString(16).padStart(6, '0')}"></span><small>${d.label}</small>` : `${d.icon}<small>${d.label}</small>`;
       b.dataset.key = toolKey(d.tool);
       b.onclick = () => {
-        if (!meetsDoctrine(this.world, d.doctrine)) {
+        if (!this.unlocked(d)) {
+          if (d.minPop) {
+            this.toast(`${d.label}: ab ${d.minPop.toLocaleString('de-DE')} Einwohnern`, 'warn');
+            return;
+          }
           this.toast(d.doctrine === 'plan' ? `${d.label}: braucht Doktrin „Plan“ (Menü Doktrin)` : `${d.label}: braucht Doktrin „Markt“ (Menü Doktrin)`, 'warn');
           return;
         }
@@ -206,6 +238,7 @@ export class UI {
       ['pollution', '🏭', 'Umwelt'],
       ['power', '⚡', 'Strom'],
       ['water', '💧', 'Wasser'],
+      ['transit', '🚏', 'ÖPNV'],
     ];
     for (const [k, icon, label] of defs) {
       const b = el('button', 'tool', `${icon}<small>${label}</small>`);
@@ -226,6 +259,7 @@ export class UI {
       pollution: '<b>Verschmutzung</b><div class="grad" style="background:linear-gradient(90deg,#1a9850,#fee08b,#d73027)"></div>sauber → verschmutzt',
       power: '<b>Strom</b><br>Gelb = versorgt. Leitungen laufen unter Straßen.',
       water: '<b>Wasser</b><br>Blau = versorgt. Rohre laufen unter Straßen.',
+      transit: '<b>ÖPNV</b><br>Linien in ihrer Farbe, Haltestellen weiß.<br>Details im Menü „Linien“.',
     };
     this.legend.innerHTML = legends[k] ?? '';
     this.legend.style.display = legends[k] ? 'block' : 'none';
@@ -241,6 +275,7 @@ export class UI {
     };
     mk('📊 Haushalt', 'Steuern, Kredite, Bilanz', () => this.toggle(this.budget, () => this.renderBudget()));
     mk('🏛️ Doktrin', 'Plan oder Markt – Fünfjahresplan', () => this.toggle(this.doctrineWin, () => this.renderDoctrine()));
+    mk('🚏 Linien', 'Bus, Straßenbahn, Metro', () => this.toggle(this.linesWin, () => this.renderLines()));
     mk('💾 Speichern', 'Im Browser speichern', () => this.cb.save());
     mk('📂 Laden', 'Spielstand laden', () => this.cb.load());
     mk('✨ Neu', 'Neue Karte', () => confirm('Neue Stadt beginnen? Ungespeicherter Fortschritt geht verloren.') && this.cb.newGame());
@@ -269,7 +304,9 @@ export class UI {
       oder <b>Markt</b> (Wolkenkratzer, Börse, Luxusviertel – aber Arm und Reich). Einfache Plattenbauten 🏢 gehen immer.</p>
       <p>Behalte die <b>Nachfrage-Balken</b> (W/G/I) oben im Blick. Staus 🚦 machen Bewohner unglücklich – baue Alleen und alternative Routen.
       Parks und Wasserlage erhöhen den Landwert – so wachsen Gebäude auf Stufe 2 und 3.</p>
-      <p><kbd>WASD</kbd> bewegen · <kbd>Q</kbd>/<kbd>E</kbd> drehen · <kbd>Mausrad</kbd> zoomen · <kbd>Rechte Maustaste</kbd> drehen/neigen ·
+      <p><b>iPad / Touch:</b> 1 Finger ziehen = bauen (im Info-Werkzeug: Karte schieben) · 2 Finger: schieben, auseinanderziehen = zoomen, drehen = Blick drehen ·
+      3 Finger hoch/runter = neigen · Gebäude: antippen zeigt Vorschau, nochmal tippen oder ✓ baut · ↻ dreht Plattenbauten · ✕ bricht ab.</p>
+      <p><b>Tastatur/Maus:</b> <kbd>WASD</kbd> bewegen · <kbd>Q</kbd>/<kbd>E</kbd> drehen · <kbd>Mausrad</kbd> zoomen · <kbd>Rechte Maustaste</kbd> drehen/neigen ·
       <kbd>Mittlere Maustaste</kbd> verschieben · <kbd>R</kbd> Gebäude drehen · <kbd>Leertaste</kbd> Pause · <kbd>1</kbd>–<kbd>3</kbd> Tempo · <kbd>B</kbd> Abriss · <kbd>Esc</kbd> Auswahl</p>
       <button class="btn" data-close>Los geht's!</button>`;
     this.help.querySelectorAll('[data-close]').forEach((b) => ((b as HTMLElement).onclick = () => this.help.classList.remove('open')));
@@ -304,17 +341,27 @@ export class UI {
     this.sim.speed = s;
   }
 
+  private unlocked(d: ToolDef): boolean {
+    if (d.minPop && !this.world.sandbox && this.world.stats.population < d.minPop) return false;
+    return meetsDoctrine(this.world, d.doctrine);
+  }
+
   private syncTools(): void {
     const k = toolKey(this.tools.tool);
     for (const [kk, b] of this.toolButtons) {
       b.classList.toggle('active', kk === k);
       const def = this.toolDefs.get(kk);
-      b.classList.toggle('locked', !!def && !meetsDoctrine(this.world, def.doctrine));
+      b.classList.toggle('locked', !!def && !this.unlocked(def));
     }
     for (const c of this.categories) {
       const active = c.tools.some((t) => toolKey(t.tool) === k);
       this.categoryButtons.get(c.id)?.classList.toggle('active', active || this.openCategory === c.id);
     }
+    const t = this.tools.tool.type;
+    this.actRotate.style.display = t === 'block' ? '' : 'none';
+    this.actOk.style.display = this.tools.canConfirm() ? '' : 'none';
+    this.actCancel.style.display = t !== 'select' ? '' : 'none';
+    this.actions.style.display = t !== 'select' ? 'flex' : 'none';
   }
 
   toast(text: string, kind: 'info' | 'warn' | 'good' = 'info'): void {
@@ -376,6 +423,62 @@ export class UI {
     this.syncTools();
     if (this.info.classList.contains('open')) this.renderInfo();
     if (this.budget.classList.contains('open')) this.renderBudgetNumbers();
+    if (this.linesWin.classList.contains('open')) this.renderLineNumbers();
+  }
+
+  private renderLines(): void {
+    const w = this.world;
+    const rows = w.lines.map((l) => `
+      <div class="line-row" data-line="${l.id}">
+        <div class="row"><span><i class="dot" style="background:#${l.color.toString(16).padStart(6, '0')}"></i>${TRANSIT_INFO[l.mode].icon} <b>${lineName(l)}</b> · ${l.stops.length} Halt. · ${l.path.length} Felder</span>
+          <button class="btn mini" data-del="${l.id}" title="Linie einstellen">🗑️</button></div>
+        <div class="row"><span>Fahrzeuge</span><span><button class="btn mini" data-veh="${l.id}" data-d="-1">−</button> <b data-vn="${l.id}"></b> <button class="btn mini" data-veh="${l.id}" data-d="1">+</button></span></div>
+        <div class="row"><span>Fahrgäste / Monat</span><span data-rid="${l.id}"></span></div>
+        <div class="meter"><i data-load="${l.id}"></i></div>
+      </div>`).join('<hr>');
+    this.linesWin.innerHTML = `<h3>🚏 ÖPNV-Linien <button data-close>×</button></h3>
+      <div id="lines-sum"></div>
+      ${rows || '<p>Noch keine Linien. Unten unter <b>🚏 ÖPNV</b> Bus, Straßenbahn oder Metro wählen und Haltestellen auf Straßen antippen.</p>'}
+      <p style="color:var(--muted);margin-bottom:0">Pendler ohne Auto nutzen Linien mit Haltestellen bis ${WALK_RADIUS} Felder von Wohnung und Arbeit (1 Umstieg möglich). Autofahrer steigen um, wenn die Bahn schneller ist.</p>`;
+    (this.linesWin.querySelector('[data-close]') as HTMLElement).onclick = () => this.linesWin.classList.remove('open');
+    this.linesWin.querySelectorAll<HTMLElement>('[data-del]').forEach((b) => {
+      b.onclick = () => {
+        const l = w.lines.find((x) => x.id === Number(b.dataset.del));
+        if (l && confirm(`${lineName(l)} einstellen? Fahrzeuge werden zum halben Preis verkauft.`)) {
+          removeLine(w, l.id);
+          this.renderLines();
+        }
+      };
+    });
+    this.linesWin.querySelectorAll<HTMLElement>('[data-veh]').forEach((b) => {
+      b.onclick = () => {
+        const l = w.lines.find((x) => x.id === Number(b.dataset.veh));
+        if (!l) return;
+        if (!setVehicles(w, l.id, l.vehicles + Number(b.dataset.d))) this.toast('Nicht genug Geld', 'warn');
+        this.renderLineNumbers();
+      };
+    });
+    this.renderLineNumbers();
+  }
+
+  private renderLineNumbers(): void {
+    const w = this.world;
+    for (const l of w.lines) {
+      const q = (sel: string) => this.linesWin.querySelector(sel) as HTMLElement | null;
+      const vn = q(`[data-vn="${l.id}"]`);
+      if (!vn) return this.renderLines();
+      vn.textContent = String(l.vehicles);
+      const cap = lineCapacity(l);
+      q(`[data-rid="${l.id}"]`)!.textContent = `${Math.round(l.riders).toLocaleString('de-DE')} / ${cap.toLocaleString('de-DE')}`;
+      const load = cap > 0 ? l.riders / cap : 0;
+      const bar = q(`[data-load="${l.id}"]`)!;
+      bar.style.width = `${Math.min(100, load * 100)}%`;
+      bar.style.background = load > 1 ? 'var(--bad)' : load > 0.8 ? 'var(--warn)' : 'var(--good)';
+    }
+    const tb = transitBudget(w);
+    const sum = this.linesWin.querySelector('#lines-sum');
+    if (sum) sum.innerHTML = w.lines.length ? `<div class="row"><span>Fahrgäste gesamt</span><b>${Math.round(transitRiders(w)).toLocaleString('de-DE')} / Monat</b></div>
+      <div class="row"><span>Fahrkarten − Betrieb</span><b>${eur(tb.fares - tb.upkeep)} / Monat</b></div><hr>` : '';
   }
 
   private renderInfo(): void {
@@ -404,18 +507,30 @@ export class UI {
           rows.push(['Schule', w.education[i] ? '✅' : '– keine in der Nähe']);
           rows.push(['Einkaufen', w.shops[i] ? '✅' : '❌ Mangel – Kaufhalle bauen']);
         }
+        if (b.kind === 'com') rows.push(['Waren', (b.goods ?? 1) >= 0.5 ? `✅ ${pct(b.goods ?? 1)}` : `❌ ${pct(b.goods ?? 0)} – Industrie oder Außenanbindung fehlt`]);
         if (b.zone !== Zone.None && b.level < 3) {
           const next = growCapacity(b.kind, ZONE_INFO[b.zone as 1].high, b.level + 1, b.w * b.d);
           rows.push(['Nächste Stufe', `ab Landwert ${pct([0, 0.42, 0.62][b.level])} → ${next}`]);
         }
       }
       if (b.kind === 'res') rows.push(['Arbeitsweg', b.commute ? `${b.commute.length} Felder` : b.occupants > 0 ? '❌ kein Arbeitsplatz erreichbar' : '–']);
+      if (b.kind === 'res' && b.commute) {
+        const car = b.carShare ?? carShare(w);
+        const tr = b.transitShare ?? 0;
+        const walk = Math.max(0, 1 - car - tr);
+        rows.push(['Pendeln', `🚗 ${pct(car)} · 🚏 ${pct(tr)} · 🚶 ${pct(walk)}`]);
+        if (b.transitLines?.length) rows.push(['Linien', b.transitLines.map((id) => { const l = w.lines.find((x) => x.id === id); return l ? lineName(l) : ''; }).join(' → ')]);
+      }
       if (b.troubled > 0) rows.push(['⚠️ Probleme', `${b.troubled} Monat(e) – Gebäude könnte verlassen werden`]);
     } else if (w.road[i] !== RoadType.None) {
       const t = w.road[i] as RoadType;
-      title = ROAD_INFO[t as 1].name;
+      title = ROAD_INFO[t as 1].name + (w.oneway[i] ? ' · Einbahnstraße ' + ['↑ N', '→ O', '↓ S', '← W'][w.oneway[i] - 1] : '');
       rows.push(['Pendler / Monat', Math.round(w.traffic[i]).toLocaleString('de-DE')]);
-      rows.push(['Kapazität', String(ROAD_INFO[t as 1].capacity)]);
+      const here = w.lines.filter((l) => l.stops.includes(i));
+      if (here.length) rows.push(['Haltestelle', here.map((l) => `${TRANSIT_INFO[l.mode].icon} ${lineName(l)}`).join(', ')]);
+      if (w.outside.includes(i)) rows.push(['', '<i>🌍 Außenanbindung – Export und Import von Waren</i>']);
+      rows.push(['Kapazität', String(Math.round(roadCapacity(w, i)))]);
+      if (t === RoadType.Highway) rows.push(['', '<i>Auffahrt nur über Alleen · erschließt keine Grundstücke</i>']);
       rows.push(['Auslastung', pct(congestion(w, i))]);
     } else if (w.zone[i] !== Zone.None) {
       title = `Zone: ${ZONE_INFO[w.zone[i] as 1].name}`;
@@ -472,13 +587,18 @@ export class UI {
       ['Einnahmen Industrie', eur(b.incomeInd)],
       ...(b.incomeState > 0 ? [['Staatsbetriebe (Plan)', eur(b.incomeState)] as [string, string]] : []),
       ...(b.incomeFinance > 0 ? [['Finanzplatz (Börse)', eur(b.incomeFinance)] as [string, string]] : []),
+      ['Handel (Export − Import)', `${b.trade >= 0 ? '' : '−'}${eur(Math.abs(b.trade))}`],
+      ...(b.fares > 0 || b.transit > 0 ? [['ÖPNV Fahrkarten', eur(b.fares)] as [string, string], ['ÖPNV Betrieb', `−${eur(b.transit)}`] as [string, string]] : []),
       ['Unterhalt Straßen', `−${eur(b.roads)}`],
       ['Unterhalt Versorgung', `−${eur(b.services)}`],
       ['Kreditzinsen', b.interest > 0 ? `−${eur(b.interest)}` : eur(0)],
-      ['<b>Bilanz (Prognose)</b>', `<b>${eur(b.incomeRes + b.incomeCom + b.incomeInd + b.incomeState + b.incomeFinance - b.roads - b.services - b.interest)}</b>`],
+      ['<b>Bilanz (Prognose)</b>', `<b>${eur(b.incomeRes + b.incomeCom + b.incomeInd + b.incomeState + b.incomeFinance + b.trade + b.fares - b.transit - b.roads - b.services - b.interest)}</b>`],
       ['Strom', `${Math.round(s.powerDemand).toLocaleString('de-DE')} / ${s.powerSupply.toLocaleString('de-DE')}`],
       ['Wasser', `${Math.round(s.waterDemand).toLocaleString('de-DE')} / ${s.waterSupply.toLocaleString('de-DE')}`],
       ['Ø Verkehrsauslastung', pct(s.congestion)],
+      ['🚚 Waren produziert / geliefert', `${Math.round(this.world.freight.produced).toLocaleString('de-DE')} / ${Math.round(this.world.freight.delivered).toLocaleString('de-DE')}`],
+      ['🚚 Export / Import', `${Math.round(this.world.freight.exported).toLocaleString('de-DE')} / ${Math.round(this.world.freight.imported).toLocaleString('de-DE')}${this.world.outside.length && this.world.road[this.world.outside[0]] ? '' : ' (keine Außenanbindung)'}`],
+      ['Geschäfte mit Ware', pct(this.world.freight.supplied)],
     ];
     box.innerHTML = rows.map(([a, v]) => `<div class="row"><span>${a}</span><span>${v}</span></div>`).join('');
     const loan = this.budget.querySelector('#bud-loan');
@@ -529,6 +649,7 @@ export class UI {
     const s = w.stats;
     const rows: [string, string][] = [];
     rows.push(['Autoverkehr', pct(carShare(w)) + ' der Pendler']);
+    if (pf > 0) rows.push(['ÖPNV', `−${Math.round(30 * pf)} % Baukosten, günstige Tickets – Pflicht ohne Autos`]);
     rows.push(['Steuern', pf > 0 ? `−${Math.round(70 * pf)} % (Staatsbetriebe zahlen stattdessen)` : mf > 0 ? `+${Math.round(25 * mf)} % Ertrag` : 'normal']);
     rows.push(['Plattenbau-Preis', `${eur(blockCost(w, 'p9'))} (9-Geschosser)`]);
     rows.push(['Arbeiterhaushalte / Wohlhabende', `${pct(s.poor)} / ${pct(s.rich)}`]);

@@ -11,6 +11,7 @@ export interface GameEvents {
   overlayDataChanged: void;
   notify: { text: string; kind?: 'info' | 'warn' | 'good' };
   worldReset: void;
+  transitChanged: void;
 }
 
 export class EventBus {

@@ -21,7 +21,7 @@ Ein Citybuilder, in dem man Straßen baut, Verkehr managt und Zonen für Wohnen 
 
 Umgesetzt: Doktrin-Regler mit langsamem Wandel, Plattenbauten (5-/9-Geschosser, Punkthochhaus, Wohnriegel), Mikrorayon-Planer, Kombinat, Kulturpalast, Fünfjahresplan, Staatsbetriebe statt Steuern, weniger Autos, Mangelwirtschaft ohne Kaufhalle; Wolkenkratzer, Börse, Stadtpark, Bodenspekulation, Wohlstandsklassen mit Ungleichheit; Schule und Kaufhalle; Baustil passt sich der Doktrin an.
 
-Noch offen (verschoben): eigene Zone „Finanzviertel“, Gentrifizierung als Verdrängung, Kriminalität (kommt mit Polizei in Stufe 4), ÖPNV als Pflicht in der Planstadt (Stufe 3), Paradeboulevard.
+Noch offen (verschoben): eigene Zone „Finanzviertel“, Gentrifizierung als Verdrängung, Kriminalität (kommt mit Polizei in Stufe 4), Paradeboulevard. (ÖPNV als Pflicht in der Planstadt: mit Stufe 3 erledigt.)
 
 *Weg A – Metropole (Markt)*
 - Landwert bestimmt die Höhe: bis zu Wolkenkratzern (Art-déco- und Glas-Varianten).
@@ -40,8 +40,10 @@ Noch offen (verschoben): eigene Zone „Finanzviertel“, Gentrifizierung als Ve
 
 Mischformen möglich (z. B. Sozialbau in der Marktstadt).
 
-## Stufe 3 – Verkehr & ÖPNV
-Einbahnstraßen, Autobahn mit Auffahrten, Kurvenstraßen, Ampeln vs. Kreisverkehr, Linien-Editor für Bus/Tram/Metro, Güterverkehr, Außenanbindung, agentenbasierte Simulation im Web Worker.
+## Stufe 3 – Verkehr & ÖPNV ✅ (umgesetzt)
+Einbahnstraßen, Autobahn mit Auffahrten (über Alleen), Linien-Editor für Bus/Tram/Metro mit Verkehrsmittelwahl, Güterverkehr Industrie → Gewerbe, Außenanbindung mit Export/Import, dazu iPad-/Touch-Steuerung als Web-App.
+
+Noch offen (verschoben): Kurvenstraßen, Ampeln vs. Kreisverkehr, agentenbasierte Simulation im Web Worker, Brücken für Autobahnen, Metro-Stationen als eigene Gebäude.
 
 ## Stufe 4 – Stadtdienste & Bezirke
 Polizei, Feuerwehr, Krankenhaus, Schulen/Uni mit Einzugsbereichen; Bezirke mit eigenen Regeln (Doktrin, Steuern, Hochhausverbot); Lärm, Verschmutzung, Grundwasser.

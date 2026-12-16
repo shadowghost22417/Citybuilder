@@ -14,6 +14,9 @@ import { ZoneRenderer } from './render/ZoneRenderer';
 import { OverlayRenderer } from './render/OverlayRenderer';
 import { PreviewRenderer } from './render/PreviewRenderer';
 import { CarRenderer } from './render/CarRenderer';
+import { TransitRenderer } from './render/TransitRenderer';
+import { addOutsideConnection } from './sim/Freight';
+import * as TransitSim from './sim/Transit';
 import { Tools } from './input/Tools';
 import { UI } from './ui/UI';
 import { deserialize, hasSave, loadFromStorage, saveToStorage, serialize } from './core/SaveLoad';
@@ -23,9 +26,11 @@ import { updateLandValue } from './sim/LandValue';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || 7;
-// Phones and tablets start on low quality: the full post-processing chain is too heavy for most mobile GPUs.
-const isMobile = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 600;
-const quality = (params.get('quality') ?? localStorage.getItem('citybuilder.quality') ?? (isMobile ? 'low' : 'high')) as Quality;
+// iPads (also those reporting as "Macintosh") get high quality with a lighter setup; phones start on low.
+const touchDevice = navigator.maxTouchPoints > 1 || window.matchMedia('(pointer: coarse)').matches;
+const shortSide = Math.min(screen.width, screen.height, window.innerWidth, window.innerHeight);
+const isPhone = touchDevice && shortSide < 600;
+const quality = (params.get('quality') ?? localStorage.getItem('citybuilder.quality') ?? (isPhone ? 'low' : 'high')) as Quality;
 const PENDING = 'citybuilder.pendingLoad';
 
 const world = new World();
@@ -45,7 +50,7 @@ updateLandValue(world);
 
 const sim = new Simulation(world, pendingSeed * 13 + 1);
 const app = document.getElementById('app')!;
-const r = new Renderer(app, quality);
+const r = new Renderer(app, quality, touchDevice);
 const terrain = new TerrainRenderer(world);
 const trees = new TreeRenderer(world);
 const roads = new RoadRenderer(world);
@@ -54,11 +59,14 @@ const zones = new ZoneRenderer(world);
 const overlay = new OverlayRenderer(world);
 const preview = new PreviewRenderer();
 const cars = new CarRenderer(world);
-r.scene.add(terrain.group, trees.group, roads.group, buildings.group, zones.mesh, overlay.mesh, preview.mesh, cars.mesh);
+const transit = new TransitRenderer(world);
+r.scene.add(terrain.group, trees.group, roads.group, buildings.group, zones.mesh, overlay.mesh, preview.mesh, cars.mesh, transit.group);
+let overlayKind: string = 'none';
 
 if (pending) {
   sessionStorage.removeItem(PENDING);
   deserialize(world, pending);
+  addOutsideConnection(world);
   updateUtilities(world);
   updateLandValue(world);
 }
@@ -70,8 +78,9 @@ const tools = new Tools(world, r.renderer.domElement, r.cam, preview, document.c
 const ui = new UI(world, sim, tools, {
   setOverlay(k) {
     overlay.set(k);
+    overlayKind = k;
     roads.setTrafficView(k === 'traffic');
-    zones.mesh.visible = k === 'none';
+    zones.mesh.visible = k === 'none' || k === 'transit';
   },
   save() {
     saveToStorage(world);
@@ -86,6 +95,7 @@ const ui = new UI(world, sim, tools, {
       return;
     }
     loadFromStorage(world);
+    addOutsideConnection(world);
     updateUtilities(world);
     updateLandValue(world);
     ui.toast('Spielstand geladen.', 'good');
@@ -123,6 +133,9 @@ function frame(time: number): void {
   roads.setNight(r.night);
   zones.update();
   cars.update(dt, sim.speed);
+  transit.update(dt, sim.speed);
+  const showLines = overlayKind === 'transit' || tools.tool.type === 'line';
+  if (showLines !== transit.mapVisible) transit.setMapVisible(showLines);
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.25;
@@ -135,4 +148,4 @@ requestAnimationFrame(frame);
 document.getElementById('boot')?.remove();
 
 // Debug / test hook.
-(window as unknown as Record<string, unknown>).__game = { world, sim, actions: Actions, renderer: r, cars, serialize, ui };
+(window as unknown as Record<string, unknown>).__game = { world, sim, actions: Actions, renderer: r, cars, serialize, ui, tools, transit: TransitSim };

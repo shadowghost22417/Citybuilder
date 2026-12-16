@@ -1,8 +1,13 @@
 import { accessRoad } from '../zones/Growth';
-import { ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind } from '../world/constants';
+import { RoadType, SERVICE_INFO, ServiceKind } from '../world/constants';
 import { planFactor } from './Doctrine';
 import type { Building, World } from '../world/World';
 import { findPath } from './Pathfinding';
+import { roadCapacity } from '../roads/Roads';
+import { bestTransitTrip, updateRidership } from './Transit';
+
+/** Walking/cycling is slow: cost factor on the car route length for people without car or transit. */
+const WALK_FACTOR = 1.9;
 
 /** Share of residents who commute by car. Planned cities have few private cars. */
 export function carShare(world: World): number {
@@ -56,9 +61,37 @@ export function assignCommutes(world: World, rand: () => number, budget: number)
     if (goal < 0) continue;
     const res = start === goal ? { path: [start], cost: 1 } : findPath(world, start, goal);
     if (!res) continue;
+    // One-way streets: the way home can differ.
+    let back: number[] | null = null;
+    let backCost = res.cost;
+    if (res.path.some((c) => world.oneway[c])) {
+      const r2 = findPath(world, goal, start);
+      if (!r2) continue;
+      back = r2.path;
+      backCost = r2.cost;
+    }
     home.workplace = best.id;
     home.commute = res.path;
-    home.commuteCost = res.cost;
+    home.commuteBack = back;
+    const carCost = (res.cost + backCost) / 2;
+    // Mode choice: car owners take whatever is faster; everybody else rides if a line serves them, else walks.
+    const share = carShare(world);
+    const trip = bestTransitTrip(world, home, best);
+    const walkCost = res.path.length * WALK_FACTOR;
+    let carUsers = share;
+    let transit = 0;
+    if (trip) {
+      transit = 1 - share;
+      if (trip.cost < carCost) {
+        transit = 1;
+        carUsers = 0;
+      }
+    }
+    const walkers = Math.max(0, 1 - carUsers - transit);
+    home.transitShare = transit;
+    home.transitLines = trip ? trip.lines : [];
+    home.carShare = carUsers;
+    home.commuteCost = carUsers * carCost + transit * (trip?.cost ?? 0) + walkers * walkCost;
   }
 }
 
@@ -68,9 +101,14 @@ export function updateTrafficFlow(world: World, rand: () => number): void {
   const share = carShare(world);
   for (const b of world.buildings.values()) {
     if (b.kind !== 'res' || !b.commute) continue;
-    const trips = b.occupants * 0.55 * share;
-    for (const c of b.commute) flow[c] += trips;
+    const trips = b.occupants * 0.55 * (b.carShare ?? share);
+    if (b.commuteBack) {
+      for (const c of b.commute) flow[c] += trips * 0.5;
+      for (const c of b.commuteBack) flow[c] += trips * 0.5;
+    } else for (const c of b.commute) flow[c] += trips;
   }
+  for (let i = 0; i < flow.length; i++) flow[i] += world.freightTraffic[i];
+  updateRidership(world, flow);
   // Smooth so routes don't oscillate wildly.
   let sum = 0;
   let count = 0;
@@ -78,7 +116,7 @@ export function updateTrafficFlow(world: World, rand: () => number): void {
     world.traffic[i] = world.traffic[i] * 0.4 + flow[i] * 0.6;
     const t = world.road[i] as RoadType;
     if (t !== RoadType.None && world.traffic[i] > 1) {
-      sum += Math.min(2, world.traffic[i] / ROAD_INFO[t].capacity);
+      sum += Math.min(2, world.traffic[i] / roadCapacity(world, i));
       count++;
     }
   }
@@ -92,5 +130,5 @@ export function updateTrafficFlow(world: World, rand: () => number): void {
 export function congestion(world: World, i: number): number {
   const t = world.road[i] as RoadType;
   if (t === RoadType.None) return 0;
-  return world.traffic[i] / ROAD_INFO[t].capacity;
+  return world.traffic[i] / roadCapacity(world, i);
 }

@@ -2,11 +2,14 @@ import { growCapacity, serviceCapacity } from '../buildings/Catalog';
 import { recomputeRoadAccess } from '../roads/Roads';
 import { meetsDoctrine, planFactor, marketFactor } from '../sim/Doctrine';
 import { facingRot } from '../zones/Growth';
+import { revalidateLines } from '../sim/Transit';
 import {
   BLOCK_INFO,
   BlockId,
   BULLDOZE_COST,
   GrowKind,
+  HIGHWAY_UNLOCK_POP,
+  ONEWAY_COST,
   ROAD_INFO,
   RoadType,
   SERVICE_INFO,
@@ -49,6 +52,10 @@ export function roadCost(world: World, cells: [number, number][], type: RoadType
   return cost;
 }
 
+export function highwayUnlocked(world: World): boolean {
+  return world.sandbox || world.stats.population >= HIGHWAY_UNLOCK_POP;
+}
+
 export function canPlaceRoad(world: World, i: number, type: RoadType): boolean {
   if (world.terrain[i] === Terrain.Water) return false;
   if (world.road[i] === type) return false;
@@ -58,6 +65,10 @@ export function canPlaceRoad(world: World, i: number, type: RoadType): boolean {
 }
 
 export function placeRoads(world: World, cells: [number, number][], type: RoadType): ActionResult {
+  if (type === RoadType.Highway && !highwayUnlocked(world)) {
+    world.events.emit('notify', { text: `Autobahn ab ${HIGHWAY_UNLOCK_POP.toLocaleString('de-DE')} Einwohnern`, kind: 'warn' });
+    return { ok: false, cost: 0 };
+  }
   const cost = roadCost(world, cells, type);
   if (cost === 0) return { ok: false, cost: 0 };
   if (!spend(world, cost)) return { ok: false, cost };
@@ -67,6 +78,7 @@ export function placeRoads(world: World, cells: [number, number][], type: RoadTy
     if (!canPlaceRoad(world, i, type)) continue;
     if (world.bld[i] >= 0) removeBuilding(world, world.bld[i]);
     world.road[i] = type;
+    world.oneway[i] = 0;
     world.zone[i] = Zone.None;
     world.tree[i] = 0;
   }
@@ -83,6 +95,7 @@ export function afterRoadChange(world: World): void {
   for (const b of world.buildings.values()) b.commute = null;
   world.events.emit('roadsChanged');
   world.events.emit('zonesChanged');
+  if (world.lines.length) revalidateLines(world);
   world.events.emit('treesChanged');
 }
 
@@ -113,12 +126,43 @@ export function bulldoze(world: World, cells: [number, number][]): ActionResult 
     if (world.road[i] !== RoadType.None) {
       world.money += ROAD_INFO[world.road[i] as 1 | 2].cost * 0.5;
       world.road[i] = RoadType.None;
+      world.oneway[i] = 0;
     } else if (world.bld[i] < 0) world.tree[i] = 0;
   }
   for (const id of toRemove) removeBuilding(world, id);
   if (roads) afterRoadChange(world);
   else if (trees) world.events.emit('treesChanged');
   return { ok: true, cost };
+}
+
+/**
+ * One-way tool: the drag direction becomes the driving direction of every street cell on the path.
+ * Dragging the same way again turns the cells back into two-way streets. Highways stay two-way.
+ */
+export function setOneway(world: World, cells: [number, number][]): ActionResult {
+  const dirs: { i: number; d: number }[] = [];
+  for (let k = 0; k < cells.length; k++) {
+    const [x, z] = cells[k];
+    if (!inBounds(x, z)) continue;
+    const i = idx(x, z);
+    const t = world.road[i] as RoadType;
+    if (t === RoadType.None || t === RoadType.Highway) continue;
+    const [ax, az] = k + 1 < cells.length ? cells[k] : cells[k - 1] ?? cells[k];
+    const [bx, bz] = k + 1 < cells.length ? cells[k + 1] : cells[k];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const d = dz < 0 ? 0 : dx > 0 ? 1 : dz > 0 ? 2 : dx < 0 ? 3 : -1;
+    if (d >= 0) dirs.push({ i, d: d + 1 });
+  }
+  if (dirs.length === 0) return { ok: false, cost: 0, message: 'Über Straßen ziehen' };
+  const clear = dirs.every(({ i, d }) => world.oneway[i] === d);
+  const cost = clear ? 0 : dirs.length * ONEWAY_COST;
+  if (!spend(world, cost)) return { ok: false, cost };
+  for (const { i, d } of dirs) world.oneway[i] = clear ? 0 : d;
+  for (const b of world.buildings.values()) b.commute = null;
+  world.events.emit('roadsChanged');
+  if (world.lines.length) revalidateLines(world);
+  return { ok: true, cost, message: clear ? 'Wieder in beide Richtungen befahrbar' : undefined };
 }
 
 export function canZone(world: World, i: number): boolean {

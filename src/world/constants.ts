@@ -9,6 +9,8 @@ export enum RoadType {
   None = 0,
   Street = 1,
   Avenue = 2,
+  /** Fast, no zone access; connects only to avenues (on-ramps). */
+  Highway = 3,
 }
 
 export enum Zone {
@@ -35,7 +37,21 @@ export const ZONE_INFO: Record<Exclude<Zone, Zone.None>, { kind: GrowKind; high:
 export const ROAD_INFO: Record<Exclude<RoadType, RoadType.None>, { name: string; cost: number; upkeep: number; capacity: number; speed: number }> = {
   [RoadType.Street]: { name: 'Straße (2 Spuren)', cost: 20, upkeep: 0.6, capacity: 140, speed: 1 },
   [RoadType.Avenue]: { name: 'Allee (4 Spuren)', cost: 50, upkeep: 1.5, capacity: 380, speed: 1.35 },
+  [RoadType.Highway]: { name: 'Autobahn', cost: 120, upkeep: 3, capacity: 900, speed: 2.2 },
 };
+
+export const HIGHWAY_UNLOCK_POP = 2000;
+/** One-way streets carry more: all lanes run in one direction. */
+export const ONEWAY_CAPACITY = 1.5;
+export const ONEWAY_COST = 5;
+
+/** Highways only join avenues (on-ramps), never small streets. */
+export function roadsConnect(a: RoadType, b: RoadType): boolean {
+  if (a === RoadType.None || b === RoadType.None) return false;
+  if (a === RoadType.Highway) return b !== RoadType.Street;
+  if (b === RoadType.Highway) return a !== RoadType.Street;
+  return true;
+}
 
 /** Which city doctrine a building needs ('plan' ≤ -30, 'markt' ≥ +30). */
 export type DoctrineReq = 'plan' | 'markt' | undefined;

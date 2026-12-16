@@ -2,6 +2,8 @@ import { ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind } from '../world/constan
 import { avgLandValue } from '../zones/Growth';
 import { WEALTH_TAX, marketFactor, planFactor, wealthOf } from './Doctrine';
 import { jobSector } from './Traffic';
+import { tradeBalance } from './Freight';
+import { transitBudget } from './Transit';
 import type { World } from '../world/World';
 
 export const LOAN_STEP = 25000;
@@ -19,6 +21,11 @@ export interface Budget {
   roads: number;
   services: number;
   interest: number;
+  /** Trade over the outside connection: exports minus imports. */
+  trade: number;
+  /** Public transport: fares and vehicle/track upkeep. */
+  fares: number;
+  transit: number;
 }
 
 export function computeBudget(world: World): Budget {
@@ -53,6 +60,7 @@ export function computeBudget(world: World): Budget {
   }
   // Taxes shrink as the state takes over; markets add a premium.
   const taxScale = (1 - 0.7 * pf) * (1 + 0.25 * mf);
+  const tb = transitBudget(world);
   return {
     incomeRes: resTaxBase * (world.taxes.res / 100) * 4.5 * taxScale,
     incomeCom: comOcc * (world.taxes.com / 100) * 6 * customers * taxScale,
@@ -62,13 +70,16 @@ export function computeBudget(world: World): Budget {
     roads,
     services,
     interest: world.loan * LOAN_RATE,
+    trade: tradeBalance(world).exports - tradeBalance(world).imports,
+    fares: tb.fares,
+    transit: tb.upkeep,
   };
 }
 
 export function applyMonthlyBudget(world: World): Budget {
   const b = computeBudget(world);
-  const income = b.incomeRes + b.incomeCom + b.incomeInd + b.incomeState + b.incomeFinance;
-  const expenses = b.roads + b.services + b.interest;
+  const income = b.incomeRes + b.incomeCom + b.incomeInd + b.incomeState + b.incomeFinance + Math.max(0, b.trade) + b.fares;
+  const expenses = b.roads + b.services + b.interest + Math.max(0, -b.trade) + b.transit;
   world.money += income - expenses;
   world.stats.income = income;
   world.stats.expenses = expenses;
