@@ -2,17 +2,17 @@
 
 Ein 3D-Städtebauspiel im Browser (TypeScript + Three.js). Straßen bauen, Zonen ausweisen, Verkehr managen – und langfristig entscheiden: glitzernde **Markt-Metropole** mit Wolkenkratzern oder gewaltige **Planstadt** mit Plattenbauten und Kombinaten.
 
-![Planstadt mit Mikrorayon und Kulturpalast](docs/screenshots/planstadt.png)
-![Metropole mit Wolkenkratzern](docs/screenshots/metropole.png)
-![Stadt bei Tag](docs/screenshots/stadt.png)
-![Verkehrsansicht bei Nacht](docs/screenshots/nacht-verkehr.png)
+![Planstadt mit Mikrorayon und Kulturpalast](design/screenshots/planstadt.png)
+![Metropole mit Wolkenkratzern](design/screenshots/metropole.png)
+![Stadt bei Tag](design/screenshots/stadt.png)
+![Verkehrsansicht bei Nacht](design/screenshots/nacht-verkehr.png)
 
 ## Starten
 
 ```bash
 npm install
 npm run dev        # Entwicklungsserver, dann http://localhost:5173 öffnen
-npm run build      # Typecheck + Produktions-Build nach dist/
+npm run build      # Typecheck + Produktions-Build nach docs/ (für GitHub Pages)
 npm test           # Simulations-Tests (Vitest)
 ```
 
@@ -20,9 +20,12 @@ URL-Parameter: `?seed=123` (andere Karte), `?quality=low` (schwächere Grafikkar
 
 ## Online spielen (GitHub Pages)
 
-Bei jedem Push auf `main` baut der Workflow `.github/workflows/deploy.yml` das Spiel (`npm run build` → Ordner `dist`) und veröffentlicht es auf GitHub Pages.
-Einmalig einrichten: **Settings → Pages → Build and deployment → Source: „GitHub Actions“**.
+Das fertig gebaute Spiel liegt im Ordner **`docs/`** und ist mit eingecheckt.
+Einmalig einrichten: **Settings → Pages → Build and deployment → Source: „Deploy from a branch“, Branch `main`, Ordner `/docs`**.
 Danach ist das Spiel unter `https://<benutzername>.github.io/<repo-name>/` erreichbar.
+
+Nach Code-Änderungen `npm run build` ausführen und den aktualisierten Ordner `docs/` mit committen.
+Der Workflow `.github/workflows/ci.yml` prüft bei jedem Push, dass die Tests laufen und `docs/` zum Code passt.
 
 ## Steuerung
 
@@ -59,7 +62,7 @@ Danach ist das Spiel unter `https://<benutzername>.github.io/<repo-name>/` errei
 - Gewachsene Gebäude übernehmen den Baustil der Doktrin (Plattenbau-Optik in der Planstadt, Glas in der Metropole).
 - Warnungen bei Strom- und Wasserknappheit; Fehler behoben, durch den Felder neben Straßen manchmal keinen Strom/kein Wasser bekamen.
 
-Die komplette Feature-Roadmap steht in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+Die komplette Feature-Roadmap steht in [design/GAME_DESIGN.md](design/GAME_DESIGN.md).
 
 ## Projektstruktur
 
