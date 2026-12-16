@@ -1,6 +1,7 @@
 import { fbm, hash2 } from '../core/rng';
 import { SIZE, Terrain, idx } from './constants';
 import type { World } from './World';
+import { addOutsideConnection } from '../sim/Freight';
 
 export interface MapShape {
   riverCenter(x: number): number;
@@ -44,4 +45,5 @@ export function generateMap(world: World, seed: number): void {
       }
     }
   }
+  addOutsideConnection(world);
 }

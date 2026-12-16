@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { roadLine } from '../roads/Roads';
-import { blockCost, blockSize, bulldoze, canPlaceBlock, canPlaceRoad, canPlaceService, canZone, placeBlock, placeRoads, placeService, roadCost, setZone } from '../world/Actions';
-import { BLOCK_INFO, BULLDOZE_COST, BlockId, ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind, ZONE_INFO, Zone, idx, inBounds } from '../world/constants';
+import { blockCost, blockSize, bulldoze, canPlaceBlock, canPlaceRoad, canPlaceService, canZone, placeBlock, placeRoads, placeService, roadCost, setOneway, setZone } from '../world/Actions';
+import { BLOCK_INFO, BULLDOZE_COST, BlockId, ONEWAY_COST, ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind, ZONE_INFO, Zone, idx, inBounds } from '../world/constants';
 import { buildMikrorayon, planMikrorayon } from '../zones/Mikrorayon';
 import type { World } from '../world/World';
+import { TRANSIT_INFO, TransitMode, canPlaceStop, createLine, defaultVehicles, lineCost, routeLine } from '../sim/Transit';
 import type { PreviewRenderer } from '../render/PreviewRenderer';
 import type { CameraController } from '../render/CameraController';
 
@@ -14,7 +15,9 @@ export type ToolId =
   | { type: 'bulldoze' }
   | { type: 'service'; service: ServiceKind }
   | { type: 'block'; block: BlockId }
-  | { type: 'mikrorayon' };
+  | { type: 'mikrorayon' }
+  | { type: 'oneway' }
+  | { type: 'line'; mode: TransitMode };
 
 export const toolKey = (t: ToolId): string => {
   switch (t.type) {
@@ -22,6 +25,7 @@ export const toolKey = (t: ToolId): string => {
     case 'zone': return `zone:${t.zone}`;
     case 'service': return `service:${t.service}`;
     case 'block': return `block:${t.block}`;
+    case 'line': return `line:${t.mode}`;
     default: return t.type;
   }
 };
@@ -42,6 +46,11 @@ export class Tools {
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private mouse = new THREE.Vector2();
   private downPos = { x: 0, y: 0 };
+  private touch = false;
+  /** Touch: single buildings are previewed by the first tap and built by a second tap (or ✓). */
+  pending: { x: number; z: number } | null = null;
+  /** Stops of the transit line being drawn. */
+  draft: number[] = [];
   onSelect: (x: number, z: number, ndc: THREE.Vector2) => void = () => {};
   onChange: () => void = () => {};
 
@@ -52,34 +61,129 @@ export class Tools {
     private preview: PreviewRenderer,
     public tooltip: HTMLElement,
   ) {
-    dom.addEventListener('pointermove', (e) => this.move(e));
+    dom.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' && (this.cam.touchCount > 1 || this.cam.gestureUsed)) return;
+      this.move(e);
+    });
     dom.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      this.touch = e.pointerType === 'touch';
+      // Second finger of a gesture: the camera takes over.
+      if (this.touch && this.cam.touchCount > 1) return;
       this.downPos = { x: e.clientX, y: e.clientY };
       const c = this.cellAt(e);
+      if (this.touch) this.move(e);
       const t = this.tool.type;
-      if (c && t !== 'select' && t !== 'service' && t !== 'block') this.start = c;
+      if (c && t !== 'select' && t !== 'service' && t !== 'block' && t !== 'line') this.start = c;
     });
     window.addEventListener('pointerup', (e) => {
       if (e.button !== 0) return;
       if (e.target !== dom && !this.start) return;
+      if (e.pointerType === 'touch' && this.cam.gestureUsed) {
+        this.start = null;
+        this.refresh();
+        return;
+      }
       this.up(e);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key.toLowerCase() === 'r' && (e.target as HTMLElement)?.tagName !== 'INPUT') {
-        this.rotated = !this.rotated;
-        this.refresh();
-      }
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.key.toLowerCase() === 'r') this.rotate();
+      if (e.key === 'Enter') this.confirm();
     });
-    dom.addEventListener('pointerleave', () => {
+    dom.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch') return; // keep the preview visible after lifting the finger
       this.hover = null;
       if (!this.start) this.refresh();
     });
+    cam.onGestureStart = () => {
+      this.start = null;
+      this.refresh();
+    };
+    // Tap-only tools leave one-finger dragging to the camera.
+    cam.oneFingerPan = () => ['select', 'service', 'block', 'line'].includes(this.tool.type);
+  }
+
+  /** Whether a ✓ button makes sense right now. */
+  canConfirm(): boolean {
+    return !!this.pending || (this.tool.type === 'line' && this.draft.length >= 2);
+  }
+
+  rotate(): void {
+    this.rotated = !this.rotated;
+    this.refresh();
+  }
+
+  /** Builds the previewed single building (touch ✓ button). */
+  confirm(): void {
+    if (this.tool.type === 'line') return this.finishLine();
+    if (!this.pending) return;
+    this.hover = this.pending;
+    this.placeSingle();
+    this.refresh();
+  }
+
+  /** Abort the current drag / preview / line, back to the info tool if nothing is pending. */
+  cancel(): void {
+    if (this.pending || this.start || this.draft.length) {
+      this.pending = null;
+      this.draft = [];
+      this.start = null;
+      this.refresh();
+      this.onChange();
+      return;
+    }
+    this.setTool({ type: 'select' });
+  }
+
+  private finishLine(): void {
+    const t = this.tool;
+    if (t.type !== 'line') return;
+    const r = createLine(this.world, t.mode, this.draft);
+    if (!r.ok) this.world.events.emit('notify', { text: r.message ?? 'Linie nicht möglich', kind: 'warn' });
+    else {
+      this.world.events.emit('notify', { text: `${TRANSIT_INFO[t.mode].icon} Linie ${r.line!.id} eröffnet (${r.line!.stops.length} Haltestellen, ${r.line!.vehicles} Fahrzeuge)`, kind: 'good' });
+      this.draft = [];
+    }
+    this.refresh();
+    this.onChange();
+  }
+
+  private lineTap(): void {
+    const t = this.tool;
+    if (t.type !== 'line' || !this.hover) return;
+    const i = idx(this.hover.x, this.hover.z);
+    if (!canPlaceStop(this.world, t.mode, i)) {
+      this.world.events.emit('notify', { text: t.mode === 'metro' ? 'Metro-Stationen auf Straßen setzen' : 'Haltestellen nur auf Straßen (nicht Autobahn)', kind: 'warn' });
+      return;
+    }
+    if (this.draft.length >= 2 && i === this.draft[0]) return this.finishLine();
+    const k = this.draft.indexOf(i);
+    if (k >= 0 && k === this.draft.length - 1) this.draft.pop(); // tap the last stop again = undo
+    else if (k < 0) this.draft.push(i);
+    this.refresh();
+    this.onChange();
+  }
+
+  private placeSingle(): void {
+    const t = this.tool;
+    if (!this.hover) return;
+    if (t.type === 'service') {
+      const o = this.serviceOrigin(t.service, this.hover);
+      placeService(this.world, t.service, o.x, o.z);
+    } else if (t.type === 'block') {
+      const o = this.blockOrigin(t.block, this.hover);
+      placeBlock(this.world, t.block, o.x, o.z, this.rotated);
+    }
+    this.pending = null;
+    this.onChange();
   }
 
   setTool(t: ToolId): void {
     this.tool = t;
     this.start = null;
+    this.pending = null;
+    this.draft = [];
     this.refresh();
     this.onChange();
   }
@@ -97,8 +201,10 @@ export class Tools {
 
   private move(e: PointerEvent): void {
     this.hover = this.cellAt(e);
-    this.tooltip.style.left = `${e.clientX + 16}px`;
-    this.tooltip.style.top = `${e.clientY + 16}px`;
+    // On touch the finger would hide the tooltip: show it above the finger instead.
+    const touch = e.pointerType === 'touch';
+    this.tooltip.style.left = `${Math.min(window.innerWidth - 260, Math.max(8, e.clientX + (touch ? -110 : 16)))}px`;
+    this.tooltip.style.top = `${Math.max(8, e.clientY + (touch ? -90 : 16))}px`;
     this.refresh();
   }
 
@@ -118,7 +224,8 @@ export class Tools {
     const s = this.start ?? h;
     if (!h || !s) return [];
     switch (this.tool.type) {
-      case 'road': return roadLine(s.x, s.z, h.x, h.z);
+      case 'road':
+      case 'oneway': return roadLine(s.x, s.z, h.x, h.z);
       case 'zone':
       case 'mikrorayon':
       case 'bulldoze': return rect(s.x, s.z, h.x, h.z);
@@ -135,6 +242,27 @@ export class Tools {
       const cells = this.cells();
       for (const [x, z] of cells) out.push({ x, z, ok: canPlaceRoad(w, idx(x, z), t.road) || w.road[idx(x, z)] === t.road, color: 0x9ad0ff });
       if (cells.length) text = `${ROAD_INFO[t.road as 1].name}: ${cells.length} Felder · ${roadCost(w, cells, t.road).toLocaleString('de-DE')} €`;
+    } else if (t.type === 'line') {
+      const info = TRANSIT_INFO[t.mode];
+      const route = this.draft.length >= 2 ? routeLine(w, t.mode, this.draft) : null;
+      if (route) for (const c of route.path) out.push({ x: c % w.size, z: (c / w.size) | 0, ok: true, color: 0x9ad0ff });
+      for (const s of this.draft) out.push({ x: s % w.size, z: (s / w.size) | 0, ok: true, color: 0xffffff });
+      if (this.hover) out.push({ x: this.hover.x, z: this.hover.z, ok: canPlaceStop(w, t.mode, idx(this.hover.x, this.hover.z)), color: 0xffffff });
+      const confirmHint = this.touch ? '✓' : 'Enter / ✓';
+      if (this.draft.length === 0) text = `${info.icon} ${info.name}-Linie: Haltestellen nacheinander auf Straßen antippen`;
+      else if (this.draft.length === 1) text = `${info.icon} Haltestelle 1 gesetzt – nächste antippen`;
+      else if (!route) text = `${info.icon} Keine Verbindung zwischen den Haltestellen – letzte nochmal antippen = entfernen`;
+      else {
+        const cost = lineCost(w, t.mode, this.draft, route.path, defaultVehicles(t.mode, route.path.length));
+        text = `${info.icon} ${this.draft.length} Haltestellen · ${route.path.length} Felder Rundkurs · ${cost.toLocaleString('de-DE')} € · ${confirmHint} = fertig`;
+      }
+    } else if (t.type === 'oneway') {
+      const cells = this.cells();
+      for (const [x, z] of cells) {
+        const r = w.road[idx(x, z)];
+        out.push({ x, z, ok: r !== RoadType.None && r !== RoadType.Highway, color: 0xffd27a });
+      }
+      text = cells.length > 1 ? `Einbahnstraße in Zugrichtung · ${ONEWAY_COST} €/Feld · gleiche Richtung nochmal = aufheben` : 'Einbahnstraße: in Fahrtrichtung über Straßen ziehen';
     } else if (t.type === 'zone') {
       const color = t.zone === Zone.None ? 0xffffff : ZONE_INFO[t.zone as 1].color;
       const cells = this.cells();
@@ -155,7 +283,7 @@ export class Tools {
       const o = this.blockOrigin(t.block, this.hover);
       const check = canPlaceBlock(w, t.block, o.x, o.z, this.rotated);
       for (let dz = 0; dz < o.d; dz++) for (let dx = 0; dx < o.w; dx++) out.push({ x: o.x + dx, z: o.z + dz, ok: check.ok, color: 0xe8d9b0 });
-      text = `${info.name} (${info.floors} Etagen, ${info.capacity} Bewohner): ${blockCost(w, t.block).toLocaleString('de-DE')} € · R = drehen${check.ok ? '' : ' – ' + check.reason}`;
+      text = `${info.name} (${info.floors} Etagen, ${info.capacity} Bewohner): ${blockCost(w, t.block).toLocaleString('de-DE')} € · ${this.touch ? '↻' : 'R'} = drehen${check.ok ? '' : ' – ' + check.reason}`;
     } else if (t.type === 'mikrorayon' && this.hover) {
       const s = this.start ?? this.hover;
       const layout = planMikrorayon(w, s.x, s.z, this.hover.x, this.hover.z);
@@ -180,6 +308,7 @@ export class Tools {
     } else if (t.type === 'select' && this.hover) {
       out.push({ x: this.hover.x, z: this.hover.z, ok: true, color: 0xffffff });
     }
+    if (this.touch && this.pending && (t.type === 'service' || t.type === 'block') && text) text += ' · nochmal tippen oder ✓ = bauen';
     this.preview.show(out);
     this.tooltip.textContent = text;
     this.tooltip.style.display = text ? 'block' : 'none';
@@ -191,21 +320,26 @@ export class Tools {
     const moved = Math.hypot(e.clientX - this.downPos.x, e.clientY - this.downPos.y);
     if (t.type === 'select') {
       if (moved < 5 && this.hover) this.onSelect(this.hover.x, this.hover.z, this.mouse.clone());
-    } else if (t.type === 'service') {
-      if (moved < 5 && this.hover) {
-        const o = this.serviceOrigin(t.service, this.hover);
-        placeService(w, t.service, o.x, o.z);
-      }
-    } else if (t.type === 'block') {
-      if (moved < 5 && this.hover) {
-        const o = this.blockOrigin(t.block, this.hover);
-        placeBlock(w, t.block, o.x, o.z, this.rotated);
+    } else if (t.type === 'line') {
+      if (moved < 12) this.lineTap();
+    } else if (t.type === 'service' || t.type === 'block') {
+      if (moved < 12 && this.hover) {
+        const p = this.pending;
+        if (!this.touch || (p && p.x === this.hover.x && p.z === this.hover.z)) this.placeSingle();
+        else {
+          this.pending = { ...this.hover };
+          this.onChange();
+        }
       }
     } else if (t.type === 'mikrorayon') {
       if (this.start && this.hover) buildMikrorayon(w, planMikrorayon(w, this.start.x, this.start.z, this.hover.x, this.hover.z));
     } else if (this.start) {
       const cells = this.cells();
       if (t.type === 'road') placeRoads(w, cells, t.road);
+      else if (t.type === 'oneway') {
+        const r = setOneway(w, cells);
+        if (r.message) w.events.emit('notify', { text: r.message, kind: 'info' });
+      }
       else if (t.type === 'zone') setZone(w, cells, t.zone);
       else if (t.type === 'bulldoze') bulldoze(w, cells);
     }

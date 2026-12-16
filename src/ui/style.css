@@ -10,12 +10,14 @@
   --warn: #ffc857;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: var(--text); }
-#app canvas { display: block; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; background: #0d1117; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: var(--text); }
+#app canvas { display: block; touch-action: none; }
+input, .window { -webkit-user-select: text; user-select: text; }
+button { touch-action: manipulation; }
 .panel { background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 button { font: inherit; color: inherit; cursor: pointer; }
 
-#topbar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 8px 16px; font-size: 14px; white-space: nowrap; user-select: none; }
+#topbar { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 8px 16px; font-size: 14px; white-space: nowrap; user-select: none; }
 #topbar .stat { display: flex; flex-direction: column; line-height: 1.15; }
 #topbar .stat small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 #topbar .stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -29,7 +31,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rci .bar::after { content: attr(data-label); position: absolute; bottom: -14px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--muted); }
 .rci .mid { position: absolute; left: -2px; right: -2px; top: 50%; height: 1px; background: rgba(255,255,255,.3); }
 
-#toolbar { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; padding: 8px 10px; user-select: none; }
+#toolbar { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 12px; padding: 8px 10px; user-select: none; }
 #toolbar .group { display: flex; gap: 4px; align-items: center; padding-right: 12px; border-right: 1px solid var(--border); }
 #toolbar .group:last-child { border-right: none; padding-right: 0; }
 .tool { width: 52px; height: 52px; border-radius: 9px; border: 1px solid transparent; background: rgba(255,255,255,.05); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 20px; position: relative; transition: background .12s; }
@@ -38,9 +40,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tool.active { background: rgba(95,179,255,.25); border-color: var(--accent); }
 .tool .swatch { width: 22px; height: 14px; border-radius: 3px; }
 
-#side { position: fixed; right: 12px; top: 80px; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+#side { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 80px; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
 #side .tool { width: 46px; height: 46px; font-size: 17px; }
-#menu { position: fixed; left: 12px; top: 80px; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+#menu { position: fixed; left: max(12px, env(safe-area-inset-left)); top: 80px; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
 #menu button { text-align: left; }
 #menu button { background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; font-size: 13px; }
 #menu button:hover { background: rgba(255,255,255,.14); }
@@ -58,7 +60,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .meter i { display: block; height: 100%; background: var(--good); }
 #info { right: 72px; top: 80px; width: 300px; }
 #budget { left: 170px; top: 80px; width: 330px; }
-#help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 520px; line-height: 1.5; }
+#help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 520px; line-height: 1.5; max-height: calc(100vh - 170px); overflow-y: auto; z-index: 30; }
 #help kbd { background: rgba(255,255,255,.1); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 12px; }
 
 #tooltip { position: fixed; pointer-events: none; padding: 5px 9px; font-size: 12px; border-radius: 7px; background: var(--panel-solid); border: 1px solid var(--border); display: none; z-index: 10; }
@@ -73,9 +75,41 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tool.locked { opacity: .38; }
 .tool.locked::after { content: '🔒'; position: absolute; top: 2px; right: 3px; font-size: 10px; }
 #doctrine { left: 170px; top: 80px; width: 380px; }
+#lines { left: 170px; top: 80px; width: 380px; max-height: calc(100vh - 200px); overflow-y: auto; }
+#lines .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.btn.mini { margin-top: 0; padding: 2px 9px; min-height: 0; }
+@media (pointer: coarse) { .btn.mini { min-width: 36px; min-height: 32px; } }
 #doctrine p { margin: 6px 0; line-height: 1.4; }
 .doc-meter { height: 8px; background: linear-gradient(90deg, rgba(224,87,74,.25), rgba(255,255,255,.08), rgba(79,143,240,.25)); }
 #hud-doc-wrap { cursor: pointer; }
+
+#actions { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 86px); display: none; gap: 6px; padding: 6px; }
+#actions .tool { width: 60px; height: 60px; font-size: 24px; }
+#actions .tool.ok { background: rgba(89,211,138,.25); border-color: var(--good); }
+#menu button { min-height: 36px; }
+
+/* Touch devices (iPad): bigger targets. */
+@media (pointer: coarse) {
+  .tool { width: 58px; height: 58px; font-size: 22px; }
+  .tool small { font-size: 10.5px; }
+  #side .tool { width: 52px; height: 52px; }
+  #menu button { min-height: 44px; font-size: 14px; }
+  .speed button { min-width: 40px; min-height: 34px; }
+  .window .btn { min-height: 40px; padding: 8px 14px; }
+  .window h3 button { min-width: 40px; min-height: 40px; }
+  #flyout { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px); }
+  #legend { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px); }
+  #actions { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px); }
+}
+
+/* iPad portrait and other mid-size screens: keep windows clear of the side columns. */
+@media (max-width: 1100px) and (min-width: 761px) {
+  #topbar { gap: 12px; padding: 6px 12px; }
+  #topbar .stat small { font-size: 10px; }
+  #budget, #doctrine, #lines { left: 50%; transform: translateX(-50%); top: 90px; max-height: calc(100vh - 220px); overflow-y: auto; z-index: 20; }
+  #info { max-height: calc(100vh - 220px); overflow-y: auto; }
+  #help { width: min(520px, calc(100vw - 40px)); }
+}
 
 /* Small screens (phones): keep every panel on screen. Full touch controls follow in a later stage. */
 @media (max-width: 760px) {

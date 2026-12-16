@@ -8,6 +8,7 @@ import { applyMonthlyBudget } from './Economy';
 import { updateLandValue } from './LandValue';
 import { updateUtilities } from './Services';
 import { assignCommutes, jobSector, updateTrafficFlow } from './Traffic';
+import { updateFreight } from './Freight';
 import { marketFactor, planFactor, updateDoctrine, wealthOf } from './Doctrine';
 
 const BUILD_DAYS = 6;
@@ -47,6 +48,7 @@ export class Simulation {
   stepMonth(): void {
     const w = this.world;
     updateLandValue(w);
+    updateFreight(w);
     updateTrafficFlow(w, this.rand);
     updateDoctrine(w, this.industrialOutput());
     this.updateHappiness();
@@ -57,6 +59,10 @@ export class Simulation {
     const st = w.stats;
     if (st.powerDemand > st.powerSupply && st.powerSupply > 0) w.events.emit('notify', { text: '⚡ Stromknappheit! Baue ein weiteres Kraftwerk.', kind: 'warn' });
     if (st.waterDemand > st.waterSupply && st.waterSupply > 0) w.events.emit('notify', { text: '💧 Wasserknappheit! Baue eine weitere Wasserpumpe.', kind: 'warn' });
+    const fr = w.freight;
+    if (fr.supplied < 0.6 && w.stats.jobsCom > 60 && w.day % (DAYS_PER_MONTH * 3) === 0) {
+      w.events.emit('notify', { text: '🚚 Geschäfte ohne Ware! Industrie bauen oder die Außenanbindung (Autobahn am linken Kartenrand) per Allee anschließen.', kind: 'warn' });
+    }
     if (w.money < 0) w.events.emit('notify', { text: 'Die Stadtkasse ist im Minus! Steuern erhöhen oder Kredit aufnehmen.', kind: 'warn' });
     w.events.emit('monthPassed');
     w.events.emit('overlayDataChanged');
@@ -174,6 +180,8 @@ export class Simulation {
         pop += b.occupants;
       } else {
         h -= (w.taxes[b.kind] - 9) * 0.015 * (1 - pf);
+        // Empty shelves: shops without goods deliveries lose customers.
+        if (b.kind === 'com' && (b.goods ?? 1) < 0.5) h -= 0.12;
       }
       b.happiness = Math.max(0, Math.min(1, b.happiness * 0.5 + h * 0.5));
     }

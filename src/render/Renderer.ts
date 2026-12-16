@@ -27,10 +27,14 @@ export class Renderer {
   /** 0 = day, 1 = night. */
   night = 0;
 
-  constructor(container: HTMLElement, quality: Quality = 'high') {
+  /** Tablet GPUs: cap resolution and use cheaper ambient occlusion. */
+  private readonly touch: boolean;
+
+  constructor(container: HTMLElement, quality: Quality = 'high', touch = false) {
     this.quality = quality;
+    this.touch = touch;
     this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'low', powerPreference: 'high-performance', stencil: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'low' ? 1.5 : 2));
+    this.renderer.setPixelRatio(this.pixelRatio(quality));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -91,7 +95,7 @@ export class Renderer {
     ao.configuration.distanceFalloff = 0.6;
     ao.configuration.intensity = 2.6;
     ao.configuration.gammaCorrection = false;
-    ao.setQualityMode('Medium');
+    ao.setQualityMode(this.touch ? 'Low' : 'Medium');
     composer.addPass(ao);
     this.bloom = new BloomEffect({ intensity: 0.6, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, mipmapBlur: true });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
@@ -100,13 +104,17 @@ export class Renderer {
     this.composer = composer;
   }
 
+  private pixelRatio(q: Quality): number {
+    return Math.min(window.devicePixelRatio, q === 'low' || this.touch ? 1.5 : 2);
+  }
+
   setQuality(q: Quality): void {
     if (q === this.quality) return;
     this.quality = q;
     this.sun.shadow.mapSize.set(q === 'high' ? 4096 : 2048, q === 'high' ? 4096 : 2048);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'low' ? 1.5 : 2));
+    this.renderer.setPixelRatio(this.pixelRatio(q));
     this.setupPipeline();
     this.resize();
   }

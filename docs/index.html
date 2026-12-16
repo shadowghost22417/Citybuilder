@@ -2,7 +2,15 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Citybuilder" />
+    <meta name="theme-color" content="#1d2630" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="icon" href="./icon-192.png" />
     <title>Citybuilder – Metropole oder Planstadt</title>
     <style>#boot{z-index:9999;color:#e8eef4;text-align:center;background:#1d2630;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;font:16px/1.5 system-ui,sans-serif;display:flex;position:fixed;inset:0}#boot h1{margin:0;font-size:22px}#boot .err{color:#ffb4a8;white-space:pre-wrap;word-break:break-word;max-width:640px;font:13px/1.4 ui-monospace,monospace}</style>
     <script>
@@ -19,14 +27,17 @@
         }
         window.addEventListener('error', function (e) { show((e.message || 'Fehler') + (e.filename ? '\n' + e.filename + ':' + e.lineno : '')); });
         window.addEventListener('unhandledrejection', function (e) { show(String(e.reason && (e.reason.stack || e.reason))); });
+        // iPad Safari: no page zoom from pinch / double tap – the game handles gestures itself.
+        document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+        document.addEventListener('dblclick', function (e) { e.preventDefault(); });
         setTimeout(function () {
           var box = document.getElementById('boot');
           if (box && !box.querySelector('.err')) box.querySelector('div').textContent = 'Lädt immer noch … (langsame Verbindung oder schwaches Gerät)';
         }, 20000);
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-BOSvXRLI.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C6LSg6ZR.css">
+    <script type="module" crossorigin src="./assets/index-BzBR33wu.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C9QTnbjb.css">
   </head>
   <body>
     <div id="boot"><h1>Citybuilder</h1><div>Spiel wird geladen …</div></div>

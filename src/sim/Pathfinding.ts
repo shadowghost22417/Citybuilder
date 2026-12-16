@@ -1,4 +1,5 @@
 import { ROAD_INFO, RoadType, SIZE } from '../world/constants';
+import { canDrive, roadCapacity } from '../roads/Roads';
 import type { World } from '../world/World';
 
 /** Cost of driving through a road cell, rising steeply with congestion. */
@@ -6,7 +7,7 @@ export function cellCost(world: World, i: number): number {
   const type = world.road[i] as RoadType;
   if (type === RoadType.None) return Infinity;
   const info = ROAD_INFO[type];
-  const c = world.traffic[i] / info.capacity;
+  const c = world.traffic[i] / roadCapacity(world, i);
   return (1 / info.speed) * (1 + 0.8 * c * c);
 }
 
@@ -87,7 +88,7 @@ export function findPath(world: World, start: number, goal: number): { path: num
       const nz = z + (d === 2 ? 1 : d === 0 ? -1 : 0);
       if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE) continue;
       const n = nz * SIZE + nx;
-      if (world.road[n] === RoadType.None) continue;
+      if (world.road[n] === RoadType.None || !canDrive(world, cur, n, d)) continue;
       const ng = g + cellCost(world, n);
       if (visitStamp[n] === stamp && ng >= gScore[n]) continue;
       visitStamp[n] = stamp;

@@ -1,3 +1,5 @@
+import type { TransitLine } from '../sim/Transit';
+import { emptyFreightStats, type FreightRoute, type FreightStats } from '../sim/Freight';
 import { EventBus } from '../core/EventBus';
 import { BlockId, BuildingKind, GrowKind, SIZE, Zone } from './constants';
 
@@ -29,6 +31,15 @@ export interface Building {
   style?: BuildingStyle;
   workplace: number;
   commute: number[] | null;
+  /** Way home when one-way streets make it differ from the reversed commute. */
+  commuteBack?: number[] | null;
+  /** Commerce: share of the goods it needs that arrived last month (0–1). */
+  goods?: number;
+  /** Share of this building's commuters using public transport, and the lines they ride. */
+  transitShare?: number;
+  transitLines?: number[];
+  /** Share commuting by car (set by the mode choice). */
+  carShare?: number;
   commuteCost: number;
 }
 
@@ -80,6 +91,19 @@ export class World {
   pollution = new Float32Array(SIZE * SIZE);
   /** Commuter trips per month on each road cell. */
   traffic = new Float32Array(SIZE * SIZE);
+  /** Truck trips per month on each road cell (from the freight model). */
+  freightTraffic = new Float32Array(SIZE * SIZE);
+  freightRoutes: FreightRoute[] = [];
+  freight: FreightStats = emptyFreightStats();
+  /** Public transport. */
+  lines: TransitLine[] = [];
+  nextLineId = 1;
+  tramTrack = new Uint8Array(SIZE * SIZE);
+  metroTunnel = new Uint8Array(SIZE * SIZE);
+  /** Road cells at the map edge that lead to the outside world (highway). */
+  outside: number[] = [];
+  /** One-way streets: 0 = both ways, 1–4 = allowed direction N/E/S/W (DIRS index + 1). */
+  oneway = new Uint8Array(SIZE * SIZE);
   /** Distance to nearest road (255 = far) and index of that road cell. */
   roadDist = new Uint8Array(SIZE * SIZE).fill(255);
   roadAccess = new Int32Array(SIZE * SIZE).fill(-1);

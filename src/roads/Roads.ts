@@ -1,4 +1,4 @@
-import { RoadType, SIZE, ZONE_DEPTH, Terrain, idx, inBounds } from '../world/constants';
+import { ONEWAY_CAPACITY, ROAD_INFO, RoadType, SIZE, ZONE_DEPTH, Terrain, idx, inBounds, roadsConnect } from '../world/constants';
 import type { World } from '../world/World';
 
 /** Cells of an L-shaped road from (x0,z0) to (x1,z1): along the longer axis first. */
@@ -27,15 +27,39 @@ export const DIRS: [number, number][] = [
   [-1, 0], // W (bit 8)
 ];
 
-/** Bitmask of road neighbours: N=1, E=2, S=4, W=8. */
+/** Bitmask of connected road neighbours: N=1, E=2, S=4, W=8. */
 export function roadMask(world: World, x: number, z: number): number {
   let m = 0;
+  const self = world.road[idx(x, z)] as RoadType;
   for (let d = 0; d < 4; d++) {
     const nx = x + DIRS[d][0];
     const nz = z + DIRS[d][1];
-    if (inBounds(nx, nz) && world.road[idx(nx, nz)] !== RoadType.None) m |= 1 << d;
+    if (!inBounds(nx, nz)) continue;
+    const other = world.road[idx(nx, nz)] as RoadType;
+    if (self === RoadType.None ? other !== RoadType.None : roadsConnect(self, other)) m |= 1 << d;
   }
   return m;
+}
+
+/** Effective capacity of a road cell (one-way streets carry more). */
+export function roadCapacity(world: World, i: number): number {
+  const t = world.road[i] as RoadType;
+  if (t === RoadType.None) return 1;
+  return ROAD_INFO[t].capacity * (world.oneway[i] ? ONEWAY_CAPACITY : 1);
+}
+
+/**
+ * Whether traffic may drive from cell `from` to its neighbour `to` in direction `d` (index into DIRS).
+ * Highways join only avenues; one-way streets forbid driving against their arrow (turning off is fine).
+ */
+export function canDrive(world: World, from: number, to: number, d: number): boolean {
+  const a = world.road[from] as RoadType;
+  const b = world.road[to] as RoadType;
+  if (!roadsConnect(a, b)) return false;
+  const back = (d + 2) % 4;
+  if (world.oneway[to] && world.oneway[to] - 1 === back) return false;
+  if (world.oneway[from] && world.oneway[from] - 1 === back) return false;
+  return true;
 }
 
 /** Multi-source BFS from all road cells: distance + nearest road cell for every land cell. */
@@ -47,7 +71,8 @@ export function recomputeRoadAccess(world: World): void {
   let head = 0;
   let tail = 0;
   for (let i = 0; i < road.length; i++) {
-    if (road[i] !== RoadType.None) {
+    // Highways give no access to plots.
+    if (road[i] !== RoadType.None && road[i] !== RoadType.Highway) {
       roadDist[i] = 0;
       roadAccess[i] = i;
       queue[tail++] = i;
@@ -64,7 +89,7 @@ export function recomputeRoadAccess(world: World): void {
       const nz = z + dz;
       if (!inBounds(nx, nz)) continue;
       const j = idx(nx, nz);
-      if (roadDist[j] !== 255 || terrain[j] === Terrain.Water) continue;
+      if (roadDist[j] !== 255 || terrain[j] === Terrain.Water || road[j] === RoadType.Highway) continue;
       roadDist[j] = dist + 1;
       roadAccess[j] = roadAccess[i];
       queue[tail++] = j;
