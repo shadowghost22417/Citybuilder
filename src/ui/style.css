@@ -76,3 +76,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #doctrine p { margin: 6px 0; line-height: 1.4; }
 .doc-meter { height: 8px; background: linear-gradient(90deg, rgba(224,87,74,.25), rgba(255,255,255,.08), rgba(79,143,240,.25)); }
 #hud-doc-wrap { cursor: pointer; }
+
+/* Small screens (phones): keep every panel on screen. Full touch controls follow in a later stage. */
+@media (max-width: 760px) {
+  #topbar { top: 4px; gap: 8px; padding: 4px 8px; font-size: 11px; max-width: calc(100vw - 8px); overflow-x: auto; }
+  #topbar .stat b { font-size: 13px; }
+  #topbar .stat small { font-size: 9px; }
+  #menu, #side { top: 64px; padding: 4px; }
+  #menu button { padding: 4px 6px; font-size: 11px; }
+  #side .tool { width: 38px; height: 38px; font-size: 14px; }
+  #toolbar { bottom: 4px; max-width: calc(100vw - 8px); overflow-x: auto; gap: 6px; padding: 4px; }
+  .tool { width: 44px; height: 44px; font-size: 17px; flex: none; }
+  #flyout { bottom: 62px; max-width: calc(100vw - 8px); overflow-x: auto; }
+  .window { left: 6px !important; right: 6px !important; top: 60px !important; transform: none !important; width: auto !important;
+    min-width: 0; z-index: 20; max-height: calc(100vh - 140px); overflow-y: auto; font-size: 12px; }
+}

@@ -30,7 +30,7 @@ export class Renderer {
   constructor(container: HTMLElement, quality: Quality = 'high') {
     this.quality = quality;
     this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'low', powerPreference: 'high-performance', stencil: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'low' ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -50,7 +50,8 @@ export class Renderer {
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
 
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
+    const shadowSize = quality === 'high' ? 4096 : 2048;
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
     this.sun.shadow.camera.near = 1;
@@ -70,6 +71,18 @@ export class Renderer {
       this.renderer.toneMappingExposure = EXPOSURE;
       return;
     }
+    try {
+      this.buildComposer();
+    } catch (err) {
+      // Some mobile GPUs cannot run the post-processing chain: fall back to plain rendering.
+      console.warn('Post-processing unavailable, using low quality', err);
+      this.quality = 'low';
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = EXPOSURE;
+    }
+  }
+
+  private buildComposer(): void {
     this.renderer.toneMapping = THREE.NoToneMapping;
     const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
     composer.addPass(new RenderPass(this.scene, this.cam.camera));
@@ -93,6 +106,7 @@ export class Renderer {
     this.sun.shadow.mapSize.set(q === 'high' ? 4096 : 2048, q === 'high' ? 4096 : 2048);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'low' ? 1.5 : 2));
     this.setupPipeline();
     this.resize();
   }
