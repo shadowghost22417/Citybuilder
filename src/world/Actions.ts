@@ -1,6 +1,6 @@
 import { growCapacity, serviceCapacity } from '../buildings/Catalog';
 import { recomputeRoadAccess } from '../roads/Roads';
-import { meetsDoctrine, planFactor, marketFactor } from '../sim/Doctrine';
+import { marketFactorAt, meetsDoctrineAt, planFactorAt, policyAt, styleAt } from '../sim/Doctrine';
 import { facingRot } from '../zones/Growth';
 import { revalidateLines } from '../sim/Transit';
 import {
@@ -209,7 +209,7 @@ export function checkFootprint(world: World, x: number, z: number, w: number, d:
 
 export function canPlaceService(world: World, kind: ServiceKind, x: number, z: number): { ok: boolean; reason?: string } {
   const info = SERVICE_INFO[kind];
-  if (!meetsDoctrine(world, info.doctrine)) return { ok: false, reason: info.doctrine === 'plan' ? 'Nur mit Doktrin „Plan“' : 'Nur mit Doktrin „Markt“' };
+  if (!meetsDoctrineAt(world, info.doctrine, idx(x, z))) return { ok: false, reason: info.doctrine === 'plan' ? 'Nur mit Doktrin „Plan“ (Stadt oder Bezirk)' : 'Nur mit Doktrin „Markt“ (Stadt oder Bezirk)' };
   let nearWater = false;
   const fp = checkFootprint(world, x, z, info.w, info.d);
   if (!fp.ok) return fp;
@@ -270,17 +270,27 @@ export function blockSize(id: BlockId, rotated: boolean): { w: number; d: number
   return rotated ? { w: b.d, d: b.w } : { w: b.w, d: b.d };
 }
 
-/** Panel blocks are cheaper in a planned economy and pricier on the market. */
-export function blockCost(world: World, id: BlockId): number {
-  return Math.round(BLOCK_INFO[id].cost * (1 - 0.4 * planFactor(world) + 0.4 * marketFactor(world)));
+/** Panel blocks are cheaper in a planned economy and pricier on the market (city or district doctrine at `cell`). */
+export function blockCost(world: World, id: BlockId, cell = -1): number {
+  const pf = cell >= 0 ? planFactorAt(world, cell) : Math.max(0, -world.doctrine / 100);
+  const mf = cell >= 0 ? marketFactorAt(world, cell) : Math.max(0, world.doctrine / 100);
+  return Math.round(BLOCK_INFO[id].cost * (1 - 0.4 * pf + 0.4 * mf));
 }
+
+/** Panel blocks above this many floors are not allowed in a district with a highrise ban. */
+export const HIGHRISE_BAN_FLOORS = 5;
 
 export function canPlaceBlock(world: World, id: BlockId, x: number, z: number, rotated: boolean): { ok: boolean; reason?: string } {
   const info = BLOCK_INFO[id];
-  if (!meetsDoctrine(world, info.doctrine)) return { ok: false, reason: 'Nur mit Doktrin „Plan“' };
+  if (inBounds(x, z) && !meetsDoctrineAt(world, info.doctrine, idx(x, z))) return { ok: false, reason: 'Nur mit Doktrin „Plan“ (Stadt oder Bezirk)' };
   const { w, d } = blockSize(id, rotated);
   const fp = checkFootprint(world, x, z, w, d);
   if (!fp.ok) return fp;
+  if (info.floors > HIGHRISE_BAN_FLOORS) {
+    for (let dz = 0; dz < d; dz++) for (let dx = 0; dx < w; dx++) {
+      if (policyAt(world, idx(x + dx, z + dz))?.highriseBan) return { ok: false, reason: 'Hochhausverbot in diesem Bezirk' };
+    }
+  }
   let access = false;
   for (let dz = 0; dz < d && !access; dz++) for (let dx = 0; dx < w && !access; dx++) access = world.roadDist[idx(x + dx, z + dz)] <= 3;
   if (!access) return { ok: false, reason: 'Braucht eine Straße in der Nähe' };
@@ -301,7 +311,7 @@ export function placeBlock(world: World, id: BlockId, x: number, z: number, rota
     if (!quiet) world.events.emit('notify', { text: check.reason!, kind: 'warn' });
     return { ok: false, cost: 0, message: check.reason };
   }
-  const cost = blockCost(world, id);
+  const cost = blockCost(world, id, idx(x, z));
   if (!spend(world, cost)) return { ok: false, cost };
   const { w, d } = blockSize(id, rotated);
   clearFootprint(world, x, z, w, d);
@@ -364,7 +374,8 @@ export function removeBuilding(world: World, id: number): void {
 export function growBuilding(world: World, kind: GrowKind, zone: Zone, x: number, z: number, size: number, level: number, rot: number, variant: number): Building {
   const high = ZONE_INFO[zone as 1].high;
   for (let dz = 0; dz < size; dz++) for (let dx = 0; dx < size; dx++) world.tree[idx(x + dx, z + dz)] = 0;
-  const style = planFactor(world) >= 0.5 ? 'plan' : marketFactor(world) >= 0.5 ? 'markt' : 'neutral';
+  // Districts with a highrise ban keep high-density zones low (no panel towers or glass offices).
+  const style = high && policyAt(world, idx(x, z))?.highriseBan ? 'neutral' : styleAt(world, idx(x, z));
   return addBuilding(world, {
     style,
     kind,

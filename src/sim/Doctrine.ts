@@ -1,5 +1,5 @@
 import { DOCTRINE_UNLOCK_POP, DoctrineReq } from '../world/constants';
-import type { World } from '../world/World';
+import type { DistrictPolicy, World } from '../world/World';
 import { DAYS_PER_MONTH } from '../core/Time';
 
 /** 0..1 how strongly the city follows the planned economy. */
@@ -11,6 +11,45 @@ export function meetsDoctrine(w: World, req: DoctrineReq): boolean {
   if (!req) return true;
   if (w.sandbox) return true;
   return req === 'plan' ? w.doctrine <= -30 : w.doctrine >= 30;
+}
+
+/** Doctrine strength a district with its own doctrine has (in at least this strength). */
+export const DISTRICT_DOCTRINE = 70;
+
+/** Rules of the district a cell lies in, if any. */
+export function policyAt(w: World, cell: number): DistrictPolicy | null {
+  const id = w.district[cell];
+  if (!id) return null;
+  for (const d of w.districts) if (d.id === id) return d.policy;
+  return null;
+}
+
+/** Effective doctrine at a cell: a district's own doctrine overrides the city once doctrines are unlocked. */
+export function doctrineAt(w: World, cell: number): number {
+  const p = policyAt(w, cell);
+  if (!p || p.doctrine === 'stadt' || !w.doctrineUnlocked) return w.doctrine;
+  return p.doctrine === 'plan' ? Math.min(w.doctrine, -DISTRICT_DOCTRINE) : Math.max(w.doctrine, DISTRICT_DOCTRINE);
+}
+
+export const planFactorAt = (w: World, cell: number) => Math.max(0, -doctrineAt(w, cell) / 100);
+export const marketFactorAt = (w: World, cell: number) => Math.max(0, doctrineAt(w, cell) / 100);
+
+export function meetsDoctrineAt(w: World, req: DoctrineReq, cell: number): boolean {
+  if (!req || w.sandbox) return true;
+  const d = doctrineAt(w, cell);
+  return req === 'plan' ? d <= -30 : d >= 30;
+}
+
+/** Whether a doctrine building can be built anywhere (city or one of its districts). */
+export function doctrineAvailable(w: World, req: DoctrineReq): boolean {
+  if (meetsDoctrine(w, req)) return true;
+  if (!w.doctrineUnlocked) return false;
+  return w.districts.some((d) => d.policy.doctrine === req);
+}
+
+/** Architectural style new or rebuilt buildings adopt at a cell. */
+export function styleAt(w: World, cell: number): 'plan' | 'markt' | 'neutral' {
+  return planFactorAt(w, cell) >= 0.5 ? 'plan' : marketFactorAt(w, cell) >= 0.5 ? 'markt' : 'neutral';
 }
 
 export function doctrineLabel(v: number): string {

@@ -15,6 +15,9 @@ import { OverlayRenderer } from './render/OverlayRenderer';
 import { PreviewRenderer } from './render/PreviewRenderer';
 import { CarRenderer } from './render/CarRenderer';
 import { TransitRenderer } from './render/TransitRenderer';
+import { FireRenderer } from './render/FireRenderer';
+import { DistrictLabels } from './ui/DistrictLabels';
+import * as Districts from './sim/Districts';
 import { addOutsideConnection } from './sim/Freight';
 import * as TransitSim from './sim/Transit';
 import { Tools } from './input/Tools';
@@ -72,7 +75,9 @@ const overlay = new OverlayRenderer(world);
 const preview = new PreviewRenderer();
 const cars = new CarRenderer(world);
 const transit = new TransitRenderer(world);
-r.scene.add(terrain.group, trees.group, roads.group, buildings.group, zones.mesh, overlay.mesh, preview.mesh, cars.mesh, transit.group);
+const fires = new FireRenderer(world, (id) => buildings.heightOf(id));
+r.scene.add(terrain.group, trees.group, roads.group, buildings.group, zones.mesh, overlay.mesh, preview.mesh, cars.mesh, transit.group, fires.group);
+const districtLabels = new DistrictLabels(world, r.cam.camera);
 let overlayKind: string = 'none';
 
 if (pending) {
@@ -158,6 +163,7 @@ const ui = new UI(world, sim, tools, {
     dayMode = m;
   },
 }, quality);
+ui.onDistrictsEdited = () => districtLabels.refresh();
 // Tools need the real tooltip element owned by the UI.
 tools.tooltip = ui.tooltip;
 if (!pending) ui.showHelp();
@@ -181,6 +187,15 @@ function frame(time: number): void {
   zones.update();
   cars.update(dt, sim.speed);
   transit.update(dt, sim.speed);
+  fires.update(dt, sim.speed);
+  districtLabels.visible = overlayKind === 'districts' || tools.tool.type === 'district';
+  // While painting districts, show their colours even without the district view.
+  const paintView = tools.tool.type === 'district' && overlayKind === 'none';
+  if (paintView !== (overlay.kind === 'districts' && overlayKind === 'none')) {
+    overlay.set(paintView ? 'districts' : 'none');
+    zones.mesh.visible = !paintView;
+  }
+  districtLabels.update();
   const showLines = overlayKind === 'transit' || tools.tool.type === 'line';
   if (showLines !== transit.mapVisible) transit.setMapVisible(showLines);
   hudTimer -= dt;
@@ -196,4 +211,4 @@ document.getElementById('boot')?.remove();
 localStorage.removeItem(RESCUE);
 
 // Debug / test hook.
-(window as unknown as Record<string, unknown>).__game = { world, sim, actions: Actions, renderer: r, cars, serialize, ui, tools, transit: TransitSim };
+(window as unknown as Record<string, unknown>).__game = { world, sim, actions: Actions, renderer: r, cars, serialize, ui, tools, transit: TransitSim, districts: Districts, fires };

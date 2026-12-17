@@ -20,7 +20,7 @@ function fromB64<T extends Uint8Array | Int32Array | Float32Array>(s: string, ta
 export function serialize(world: World): string {
   const buildings = [...world.buildings.values()].map((b) => ({ ...b, commute: null, commuteBack: null }));
   return JSON.stringify({
-    v: 2,
+    v: 3,
     seed: world.seed,
     terrain: toB64(world.terrain),
     road: toB64(world.road),
@@ -48,6 +48,10 @@ export function serialize(world: World): string {
     lines: world.lines.map((l) => ({ ...l, riders: Math.round(l.riders) })),
     nextLineId: world.nextLineId,
     outside: world.outside,
+    district: toB64(world.district),
+    districts: world.districts,
+    nextDistrictId: world.nextDistrictId,
+    fires: world.fires,
   });
 }
 
@@ -89,6 +93,12 @@ export function deserialize(world: World, json: string): void {
   world.lines = d.lines ?? [];
   world.nextLineId = d.nextLineId ?? 1;
   world.outside = d.outside ?? [];
+  // Stage 4 (v3): districts and the fire switch.
+  world.district.fill(0);
+  if (d.district) fromB64(d.district, world.district);
+  world.districts = d.districts ?? [];
+  world.nextDistrictId = d.nextDistrictId ?? 1;
+  world.fires = d.fires ?? true;
   afterRoadChange(world);
   world.events.emit('worldReset');
 }

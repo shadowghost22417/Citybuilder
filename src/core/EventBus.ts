@@ -12,6 +12,7 @@ export interface GameEvents {
   notify: { text: string; kind?: 'info' | 'warn' | 'good' };
   worldReset: void;
   transitChanged: void;
+  districtsChanged: void;
 }
 
 export class EventBus {

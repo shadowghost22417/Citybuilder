@@ -41,6 +41,30 @@ export interface Building {
   /** Share commuting by car (set by the mode choice). */
   carShare?: number;
   commuteCost: number;
+  /** Crime level 0–1 (monthly, residential/commercial/industrial). */
+  crime?: number;
+  /** Days this building has been burning (0/undefined = no fire). */
+  fire?: number;
+}
+
+export type DistrictDoctrine = 'stadt' | 'plan' | 'markt';
+
+export interface DistrictPolicy {
+  /** Own doctrine (needs the city doctrine to be unlocked) or follow the city. */
+  doctrine: DistrictDoctrine;
+  /** No towers: buildings stop at level 2, no tall panel blocks. */
+  highriseBan: boolean;
+  /** Fewer cars: residents get no parking, half the car share. */
+  carLimit: boolean;
+  /** Tax difference in percentage points (-3 … +3). */
+  taxDelta: number;
+}
+
+export interface District {
+  id: number;
+  name: string;
+  color: number;
+  policy: DistrictPolicy;
 }
 
 export type BuildingStyle = 'neutral' | 'plan' | 'markt';
@@ -74,6 +98,13 @@ export interface Stats {
   rich: number;
   /** Fraction of residents without a shop nearby (plan path). */
   shortage: number;
+  /** Average crime of residents (0–1) and residents covered by police / hospitals. */
+  crime: number;
+  policeCover: number;
+  healthCover: number;
+  /** Buildings on fire right now and burnt down in total. */
+  burning: number;
+  burnedDown: number;
 }
 
 export class World {
@@ -133,6 +164,11 @@ export class World {
     poor: 0,
     rich: 0,
     shortage: 0,
+    crime: 0,
+    policeCover: 0,
+    healthCover: 0,
+    burning: 0,
+    burnedDown: 0,
   };
   /** Effective city doctrine: -100 = Planwirtschaft … +100 = Markt. */
   doctrine = 0;
@@ -145,6 +181,18 @@ export class World {
   /** Coverage grids for schools and shops (0/1). */
   education = new Uint8Array(SIZE * SIZE);
   shops = new Uint8Array(SIZE * SIZE);
+  /** Service coverage (0/1): police, fire brigade, hospitals. `education` bit 1 = school, bit 2 = university. */
+  police = new Uint8Array(SIZE * SIZE);
+  fireCover = new Uint8Array(SIZE * SIZE);
+  health = new Uint8Array(SIZE * SIZE);
+  /** Crime heat map 0–1. */
+  crime = new Float32Array(SIZE * SIZE);
+  /** Fires can be switched off in the menu. */
+  fires = true;
+  /** District id per cell (0 = none) and the districts with their rules. */
+  district = new Uint8Array(SIZE * SIZE);
+  districts: District[] = [];
+  nextDistrictId = 1;
   history: { pop: number; money: number }[] = [];
   seed = 1;
 }

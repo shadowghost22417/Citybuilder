@@ -3,7 +3,7 @@ import { ROAD_INFO, RoadType } from '../world/constants';
 import type { World } from '../world/World';
 import { marketFactor } from './Doctrine';
 
-function splat(grid: Float32Array, cx: number, cz: number, radius: number, amount: number): void {
+export function splat(grid: Float32Array, cx: number, cz: number, radius: number, amount: number): void {
   const r = Math.ceil(radius);
   for (let z = Math.max(0, Math.floor(cz) - r); z <= Math.min(SIZE - 1, Math.floor(cz) + r); z++) {
     for (let x = Math.max(0, Math.floor(cx) - r); x <= Math.min(SIZE - 1, Math.floor(cx) + r); x++) {
@@ -22,10 +22,13 @@ export function updateLandValue(world: World): void {
   const bonus = new Float32Array(SIZE * SIZE);
   world.education.fill(0);
   world.shops.fill(0);
-  const cover = (grid: Uint8Array, cx: number, cz: number, r: number) => {
+  world.police.fill(0);
+  world.fireCover.fill(0);
+  world.health.fill(0);
+  const cover = (grid: Uint8Array, cx: number, cz: number, r: number, bit = 1) => {
     for (let z = Math.max(0, Math.floor(cz - r)); z < Math.min(SIZE, Math.ceil(cz + r)); z++) {
       for (let x = Math.max(0, Math.floor(cx - r)); x < Math.min(SIZE, Math.ceil(cx + r)); x++) {
-        if ((x + 0.5 - cx) ** 2 + (z + 0.5 - cz) ** 2 <= r * r) grid[idx(x, z)] = 1;
+        if ((x + 0.5 - cx) ** 2 + (z + 0.5 - cz) ** 2 <= r * r) grid[idx(x, z)] |= bit;
       }
     }
   };
@@ -43,6 +46,12 @@ export function updateLandValue(world: World): void {
       if (b.built < 1) continue;
       if (b.kind === 'school') cover(world.education, cx, cz, info.radius);
       if (b.kind === 'store') cover(world.shops, cx, cz, info.radius);
+      // Emergency services only work with power.
+      if (!b.powered) continue;
+      if (b.kind === 'university') cover(world.education, cx, cz, info.radius, 2);
+      if (b.kind === 'police') cover(world.police, cx, cz, info.radius);
+      if (b.kind === 'fire') cover(world.fireCover, cx, cz, info.radius);
+      if (b.kind === 'hospital') cover(world.health, cx, cz, info.radius);
     }
   }
   // Water views.
@@ -72,7 +81,8 @@ export function updateLandValue(world: World): void {
     pol[i] = Math.min(1, pol[i]);
     const utilities = (world.power[i] ? 0.06 : 0) + (world.water[i] ? 0.06 : 0);
     const edu = world.education[i] ? 0.05 : 0;
-    const v = 0.22 + Math.min(0.55, bonus[i]) + utilities + edu + speculation * Math.min(1, bonus[i] / 0.2) - pol[i] * 0.55 - Math.min(0.25, noise[i]);
+    const safety = (world.police[i] ? 0.03 : 0) + (world.health[i] ? 0.02 : 0) - world.crime[i] * 0.15;
+    const v = 0.22 + Math.min(0.55, bonus[i]) + utilities + edu + safety + speculation * Math.min(1, bonus[i] / 0.2) - pol[i] * 0.55 - Math.min(0.25, noise[i]);
     lv[i] = Math.max(0, Math.min(1, v));
   }
 }

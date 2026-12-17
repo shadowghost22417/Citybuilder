@@ -10,9 +10,13 @@ const VARIANTS = 4;
 class Batch {
   mesh: THREE.InstancedMesh;
   ids: number[] = [];
+  /** Roof height of the prototype (for flames, labels …). */
+  readonly height: number;
 
   constructor(private geometry: THREE.BufferGeometry, private material: THREE.Material, private parent: THREE.Object3D, capacity = 32) {
     this.mesh = this.create(capacity);
+    geometry.computeBoundingBox();
+    this.height = geometry.boundingBox?.max.y ?? 0.5;
   }
 
   private create(capacity: number): THREE.InstancedMesh {
@@ -181,6 +185,11 @@ export class BuildingRenderer {
       if (b.built >= 1) this.constructing.delete(id);
     }
     for (const m of this.materials.values()) m.emissiveIntensity = night * 1.6;
+  }
+
+  /** Height of a building's model (0 if unknown). */
+  heightOf(id: number): number {
+    return this.slots.get(id)?.batch.height ?? 0;
   }
 
   /** Raycast helper: building id under the given intersection. */
