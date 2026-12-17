@@ -97,13 +97,17 @@ export class Renderer {
     this.renderer.toneMapping = THREE.NoToneMapping;
     const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
     composer.addPass(new RenderPass(this.scene, this.cam.camera));
-    const ao = new N8AOPostPass(this.scene, this.cam.camera, window.innerWidth, window.innerHeight);
-    ao.configuration.aoRadius = 1.6;
-    ao.configuration.distanceFalloff = 0.6;
-    ao.configuration.intensity = 2.6;
-    ao.configuration.gammaCorrection = false;
-    ao.setQualityMode(this.touch ? 'Low' : 'Medium');
-    composer.addPass(ao);
+    // Ambient occlusion needs four extra full-screen HDR buffers (~75 MB on an iPad screen):
+    // tablets skip it so "Hoch" stays within Safari's graphics memory budget.
+    if (!this.touch) {
+      const ao = new N8AOPostPass(this.scene, this.cam.camera, window.innerWidth, window.innerHeight);
+      ao.configuration.aoRadius = 1.6;
+      ao.configuration.distanceFalloff = 0.6;
+      ao.configuration.intensity = 2.6;
+      ao.configuration.gammaCorrection = false;
+      ao.setQualityMode('Medium');
+      composer.addPass(ao);
+    }
     this.bloom = new BloomEffect({ intensity: 0.6, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, mipmapBlur: true });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     composer.addPass(new EffectPass(this.cam.camera, this.bloom, new VignetteEffect({ darkness: 0.35, offset: 0.3 }), tone));

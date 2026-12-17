@@ -110,7 +110,9 @@ r.onContextLost = () => {
   box.id = 'boot';
   box.innerHTML = losses > 2
     ? '<h1>Grafik nicht verfügbar</h1><div>Safari hat die 3D-Grafik gesperrt. Dein Spiel ist gesichert: diesen Tab schließen und die Seite in einem neuen Tab öffnen.</div>'
-    : '<h1>Grafikspeicher voll</h1><div>Dein Spiel ist gesichert – es startet gleich mit Grafik „Niedrig“ neu …</div>';
+    : quality === 'high'
+      ? '<h1>Grafikspeicher voll</h1><div>Grafik „Hoch“ war für dieses Gerät gerade zu viel (oft helfen weniger offene Safari-Tabs). Dein Spiel ist gesichert – es startet gleich mit „Niedrig“ neu …</div>'
+      : '<h1>Grafikspeicher voll</h1><div>Dein Spiel ist gesichert – es startet gleich mit Grafik „Niedrig“ neu …</div>';
   document.body.append(box);
   localStorage.setItem(RESCUE, JSON.stringify({ at: Date.now(), json: serialize(world) }));
   if (losses <= 2) setTimeout(() => restartWith('low'), 1200);
