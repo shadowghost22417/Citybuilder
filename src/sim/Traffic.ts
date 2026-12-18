@@ -1,6 +1,6 @@
 import { accessRoad } from '../zones/Growth';
-import { RoadType, SERVICE_INFO, ServiceKind } from '../world/constants';
-import { planFactor } from './Doctrine';
+import { RoadType, SERVICE_INFO, ServiceKind, idx } from '../world/constants';
+import { planFactor, planFactorAt, policyAt } from './Doctrine';
 import type { Building, World } from '../world/World';
 import { findPath } from './Pathfinding';
 import { roadCapacity } from '../roads/Roads';
@@ -9,9 +9,14 @@ import { bestTransitTrip, updateRidership } from './Transit';
 /** Walking/cycling is slow: cost factor on the car route length for people without car or transit. */
 const WALK_FACTOR = 1.9;
 
-/** Share of residents who commute by car. Planned cities have few private cars. */
-export function carShare(world: World): number {
-  return 0.8 - 0.5 * planFactor(world);
+/** District rule "Autoarm" halves the car share. */
+export const CAR_LIMIT_FACTOR = 0.5;
+
+/** Share of residents who commute by car. Planned cities (or districts, at `cell`) have few private cars. */
+export function carShare(world: World, cell = -1): number {
+  if (cell < 0) return 0.8 - 0.5 * planFactor(world);
+  const s = 0.8 - 0.5 * planFactorAt(world, cell);
+  return policyAt(world, cell)?.carLimit ? s * CAR_LIMIT_FACTOR : s;
 }
 
 /** Job sector of a building, if it offers work places. */
@@ -75,7 +80,7 @@ export function assignCommutes(world: World, rand: () => number, budget: number)
     home.commuteBack = back;
     const carCost = (res.cost + backCost) / 2;
     // Mode choice: car owners take whatever is faster; everybody else rides if a line serves them, else walks.
-    const share = carShare(world);
+    const share = carShare(world, idx(home.x, home.z));
     const trip = bestTransitTrip(world, home, best);
     const walkCost = res.path.length * WALK_FACTOR;
     let carUsers = share;

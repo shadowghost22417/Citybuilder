@@ -1,6 +1,7 @@
 import { ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind } from '../world/constants';
 import { avgLandValue } from '../zones/Growth';
-import { WEALTH_TAX, marketFactor, planFactor, wealthOf } from './Doctrine';
+import { WEALTH_TAX, marketFactor, marketFactorAt, planFactorAt, policyAt, wealthOf } from './Doctrine';
+import { idx } from '../world/constants';
 import { jobSector } from './Traffic';
 import { tradeBalance } from './Freight';
 import { transitBudget } from './Transit';
@@ -31,24 +32,34 @@ export interface Budget {
 export function computeBudget(world: World): Budget {
   const s = world.stats;
   const customers = s.jobsCom > 0 ? Math.max(0.3, Math.min(1.2, s.population / (s.jobsCom * 3.5))) : 1;
-  const pf = planFactor(world);
   const mf = marketFactor(world);
-  let resTaxBase = 0;
-  let resOcc = 0;
-  let comOcc = 0;
-  let indOcc = 0;
+  // Taxes shrink as the state takes over; markets add a premium. Districts can have their own doctrine and tax rate.
+  let incomeRes = 0;
+  let incomeCom = 0;
+  let incomeInd = 0;
+  let incomeState = 0;
   let services = 0;
   let finance = 0;
   for (const b of world.buildings.values()) {
+    const cell = idx(b.x, b.z);
+    const bpf = planFactorAt(world, cell);
+    const bmf = marketFactorAt(world, cell);
+    const taxScale = (1 - 0.7 * bpf) * (1 + 0.25 * bmf);
+    const delta = policyAt(world, cell)?.taxDelta ?? 0;
     if (b.kind === 'res') {
-      resOcc += b.occupants;
-      resTaxBase += b.occupants * WEALTH_TAX[wealthOf(avgLandValue(world, b), b.level)];
-    } else if (b.kind === 'com') comOcc += b.occupants;
-    else if (b.kind === 'ind') indOcc += b.occupants;
-    else {
+      const base = b.occupants * WEALTH_TAX[wealthOf(avgLandValue(world, b), b.level)];
+      incomeRes += base * (Math.max(0, world.taxes.res + delta) / 100) * 4.5 * taxScale;
+      incomeState += bpf * b.occupants * 0.35;
+    } else if (b.kind === 'com') incomeCom += b.occupants * (Math.max(0, world.taxes.com + delta) / 100) * 6 * customers * taxScale;
+    else if (b.kind === 'ind') {
+      incomeInd += b.occupants * (Math.max(0, world.taxes.ind + delta) / 100) * 5 * taxScale;
+      incomeState += bpf * b.occupants * 0.75;
+    } else {
       services += SERVICE_INFO[b.kind as ServiceKind].upkeep;
-      const sector = jobSector(b);
-      if (sector === 'ind') indOcc += b.occupants;
+      if (jobSector(b) === 'ind') {
+        incomeInd += b.occupants * (Math.max(0, world.taxes.ind + delta) / 100) * 5 * taxScale;
+        incomeState += bpf * b.occupants * 0.75;
+      }
       if (b.kind === 'boerse' && b.built >= 1) finance += 1500;
     }
   }
@@ -58,14 +69,12 @@ export function computeBudget(world: World): Budget {
     const t = world.road[i] as RoadType;
     if (t !== RoadType.None) roads += ROAD_INFO[t].upkeep;
   }
-  // Taxes shrink as the state takes over; markets add a premium.
-  const taxScale = (1 - 0.7 * pf) * (1 + 0.25 * mf);
   const tb = transitBudget(world);
   return {
-    incomeRes: resTaxBase * (world.taxes.res / 100) * 4.5 * taxScale,
-    incomeCom: comOcc * (world.taxes.com / 100) * 6 * customers * taxScale,
-    incomeInd: indOcc * (world.taxes.ind / 100) * 5 * taxScale,
-    incomeState: pf * (indOcc * 0.75 + resOcc * 0.35),
+    incomeRes,
+    incomeCom,
+    incomeInd,
+    incomeState,
     incomeFinance: finance,
     roads,
     services,

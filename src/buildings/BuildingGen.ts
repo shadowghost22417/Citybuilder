@@ -431,6 +431,106 @@ export interface ProtoSpec {
   style?: BuildingStyle;
 }
 
+function vehicle(b: GeometryBuilder, x: number, z: number, len: number, body: number, stripe?: number, alongZ = true): void {
+  const w = 0.09;
+  const [sx, sz] = alongZ ? [w, len] : [len, w];
+  b.box(x, 0.03, z, sx, 0.07, sz, body);
+  if (stripe !== undefined) b.box(x, 0.06, z, sx + 0.004, 0.015, sz + 0.004, stripe);
+  b.box(x, 0.1, z, alongZ ? w * 0.9 : len * 0.5, 0.035, alongZ ? len * 0.5 : w * 0.9, 0x2a3440);
+}
+
+function policeStation(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 1.96, 0.02, 1.96, 0x8d8f92);
+  const fac = { mw: 0.14, mh: 0.24, base: 0.02 };
+  b.box(-0.2, 0.02, -0.35, 1.4, 0.56, 0.8, 0xd8dde2, fac);
+  b.box(-0.2, 0.36, 0.06, 1.42, 0.06, 0.02, 0x2a5caa);
+  b.box(0.55, 0.02, -0.35, 0.5, 0.85, 0.6, 0xc9d0d8, fac);
+  b.box(-0.2, 0.58, -0.35, 1.44, 0.04, 0.84, 0x55606a);
+  b.box(0.55, 0.87, -0.35, 0.54, 0.04, 0.64, 0x55606a);
+  // Blue lamp over the entrance, antenna on the tower.
+  b.box(-0.2, 0.02, 0.12, 0.3, 0.3, 0.12, 0xe9eef2);
+  b.box(-0.2, 0.33, 0.14, 0.16, 0.06, 0.06, 0x3d7bff);
+  b.cylinder(0.65, 0.89, -0.45, 0.006, 0.01, 0.45, 0xb0b4b8, 5);
+  // Flagpole and parking with patrol cars.
+  b.cylinder(-0.85, 0.02, 0.35, 0.008, 0.01, 0.7, 0xdddddd, 5);
+  b.box(-0.77, 0.6, 0.35, 0.16, 0.1, 0.005, 0x2a5caa);
+  b.box(0.35, 0.02, 0.55, 1.1, 0.006, 0.7, 0x5c5f63);
+  for (let i = 0; i < 3; i++) vehicle(b, 0.0 + i * 0.3, 0.55, 0.26, 0xf2f4f6, 0x2a5caa);
+  return { geometry: b.build(), style: 'apartment' };
+}
+
+function fireStation(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 1.96, 0.02, 1.96, 0x8a8682);
+  const brick = 0xa9483a;
+  b.box(-0.15, 0.02, -0.35, 1.5, 0.5, 0.9, brick, { mw: 0.16, mh: 0.24, base: 0.02 });
+  b.box(-0.15, 0.52, -0.35, 1.54, 0.04, 0.94, 0x4d4744);
+  // Garage doors facing the street.
+  for (let i = 0; i < 3; i++) b.box(-0.65 + i * 0.42, 0.02, 0.105, 0.32, 0.34, 0.02, 0xd8d2c8);
+  // Drill tower.
+  b.box(0.78, 0.02, -0.55, 0.32, 1.45, 0.32, brick, { mw: 0.16, mh: 0.26 });
+  b.gable(0.78, 1.47, -0.55, 0.38, 0.18, 0.38, 0x4d4744);
+  // Fire engines on the apron.
+  b.box(-0.15, 0.02, 0.55, 1.5, 0.006, 0.8, 0x6a6764);
+  for (let i = 0; i < 3; i++) vehicle(b, -0.65 + i * 0.42, 0.5, 0.42, 0xd32f2f, 0xf2f2f2);
+  return { geometry: b.build(), style: 'industrial' };
+}
+
+function hospital(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 2.96, 0.02, 2.96, 0x9b9a96);
+  const white = 0xeef0f0;
+  const fac = { mw: 0.13, mh: 0.22, base: 0.03 };
+  b.box(-0.3, 0.02, -0.55, 1.9, 1.1, 0.8, white, fac);
+  b.box(0.85, 0.02, 0.1, 0.8, 0.66, 1.3, 0xdfe6e8, fac);
+  b.box(-0.3, 1.12, -0.55, 1.94, 0.04, 0.84, 0x7b8388);
+  b.box(0.85, 0.68, 0.1, 0.84, 0.04, 1.34, 0x7b8388);
+  // Red cross on the façade and helipad on the roof.
+  b.box(-0.3, 0.8, -0.14, 0.31, 0.09, 0.02, 0xd32f2f);
+  b.box(-0.3, 0.69, -0.14, 0.09, 0.31, 0.02, 0xd32f2f);
+  b.cylinder(-0.7, 1.16, -0.55, 0.3, 0.3, 0.02, 0x4b5257, 20);
+  b.box(-0.79, 1.185, -0.55, 0.035, 0.005, 0.24, 0xffffff);
+  b.box(-0.61, 1.185, -0.55, 0.035, 0.005, 0.24, 0xffffff);
+  b.box(-0.7, 1.185, -0.55, 0.16, 0.005, 0.035, 0xffffff);
+  // Entrance canopy, ambulances, small garden.
+  b.box(-0.3, 0.3, 0.05, 0.7, 0.04, 0.4, 0xdadada);
+  b.box(-0.3, 0.02, 0.6, 1.9, 0.006, 0.9, 0x5c5f63);
+  for (let i = 0; i < 2; i++) vehicle(b, -0.65 + i * 0.3, 0.75, 0.28, 0xf5f5f0, 0xd32f2f);
+  b.box(0.85, 0.02, 1.1, 0.9, 0.02, 0.5, 0x5f9e3f);
+  return { geometry: b.build(), style: 'office' };
+}
+
+function university(): Proto {
+  const b = new GeometryBuilder();
+  b.box(0, 0, 0, 3.96, 0.02, 2.96, 0x5f9e3f);
+  const stone = 0xd9cdb4;
+  const fac = { mw: 0.14, mh: 0.26, base: 0.04 };
+  // Main hall with portico and clock tower.
+  b.box(0, 0.02, -1.0, 2.2, 0.75, 0.75, stone, fac);
+  b.gable(0, 0.77, -1.0, 2.24, 0.3, 0.79, 0x6b4a3a);
+  for (let i = 0; i < 6; i++) b.cylinder(-0.5 + i * 0.2, 0.02, -0.56, 0.035, 0.04, 0.6, 0xf2ece0, 10);
+  b.box(0, 0.62, -0.56, 1.2, 0.08, 0.14, 0xeae3d3);
+  b.box(0, 0.77, -1.0, 0.36, 0.95, 0.36, stone, fac);
+  b.box(0, 1.5, -0.81, 0.16, 0.16, 0.01, 0xf5f0e0);
+  b.gable(0, 1.72, -1.0, 0.4, 0.35, 0.4, 0x3d6e5a);
+  // Side wings enclose the quad.
+  b.box(-1.55, 0.02, -0.1, 0.65, 0.6, 1.8, 0xb5654a, fac);
+  b.gable(-1.55, 0.62, -0.1, 0.69, 0.22, 1.84, 0x6b4a3a, true);
+  b.box(1.55, 0.02, 0.05, 0.6, 1.05, 1.4, 0xa8bccb, { mw: 0.12, mh: 0.2, base: 0.02 });
+  b.box(1.55, 1.07, 0.05, 0.64, 0.04, 1.44, 0x5a6670);
+  // Quad paths and a library rotunda.
+  b.box(0, 0.025, 0.3, 0.16, 0.006, 2.2, 0xd1c19a);
+  b.box(0, 0.025, 0.35, 2.4, 0.006, 0.14, 0xd1c19a);
+  b.cylinder(0.65, 0.02, 0.85, 0.32, 0.34, 0.45, stone, 18);
+  b.geometry(new THREE.SphereGeometry(0.3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x6f9a8c, new THREE.Matrix4().makeTranslation(0.65, 0.47, 0.85));
+  for (const [x, z] of [[-0.6, 0.9], [-0.9, 0.4], [-0.5, -0.2], [0.5, -0.2], [1.0, 1.2]] as const) {
+    b.cylinder(x, 0.02, z, 0.015, 0.02, 0.12, 0x5a4030, 6);
+    b.geometry(new THREE.IcosahedronGeometry(0.14, 0), 0x3f7f35, new THREE.Matrix4().makeTranslation(x, 0.26, z));
+  }
+  return { geometry: b.build(), style: 'apartment' };
+}
+
 export function makeProto(spec: ProtoSpec): Proto {
   const { kind, high, level, variant, blueprint, style } = spec;
   const size = spec.w;
@@ -470,5 +570,13 @@ export function makeProto(spec: ProtoSpec): Proto {
       return boerse();
     case 'bigpark':
       return bigPark(r);
+    case 'police':
+      return policeStation();
+    case 'fire':
+      return fireStation();
+    case 'hospital':
+      return hospital();
+    case 'university':
+      return university();
   }
 }

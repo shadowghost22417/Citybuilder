@@ -17,11 +17,11 @@ Ein Citybuilder, in dem man Straßen baut, Verkehr managt und Zonen für Wohnen 
 8. UI: HUD, Werkzeugleiste, Infofenster, Haushalt, Spieltempo, Speichern/Laden.
 
 ## Stufe 2 – Die zwei Stadt-Wege ✅ (umgesetzt)
-**Stadtdoktrin** Markt ↔ Plan, freigeschaltet ab 1.000 Einwohnern, wirkt stadtweit (pro Bezirk folgt in Stufe 4).
+**Stadtdoktrin** Markt ↔ Plan, freigeschaltet ab 1.000 Einwohnern, wirkt stadtweit, seit Stufe 4 auch pro Bezirk.
 
 Umgesetzt: Doktrin-Regler mit langsamem Wandel, Plattenbauten (5-/9-Geschosser, Punkthochhaus, Wohnriegel), Mikrorayon-Planer, Kombinat, Kulturpalast, Fünfjahresplan, Staatsbetriebe statt Steuern, weniger Autos, Mangelwirtschaft ohne Kaufhalle; Wolkenkratzer, Börse, Stadtpark, Bodenspekulation, Wohlstandsklassen mit Ungleichheit; Schule und Kaufhalle; Baustil passt sich der Doktrin an.
 
-Noch offen (verschoben): eigene Zone „Finanzviertel“, Gentrifizierung als Verdrängung, Kriminalität (kommt mit Polizei in Stufe 4), Paradeboulevard. (ÖPNV als Pflicht in der Planstadt: mit Stufe 3 erledigt.)
+Noch offen (verschoben): eigene Zone „Finanzviertel“, Gentrifizierung als Verdrängung, Paradeboulevard. (ÖPNV als Pflicht in der Planstadt: mit Stufe 3 erledigt.)
 
 *Weg A – Metropole (Markt)*
 - Landwert bestimmt die Höhe: bis zu Wolkenkratzern (Art-déco- und Glas-Varianten).
@@ -45,8 +45,10 @@ Einbahnstraßen, Autobahn mit Auffahrten (über Alleen), Linien-Editor für Bus/
 
 Noch offen (verschoben): Kurvenstraßen, Ampeln vs. Kreisverkehr, agentenbasierte Simulation im Web Worker, Brücken für Autobahnen, Metro-Stationen als eigene Gebäude.
 
-## Stufe 4 – Stadtdienste & Bezirke
-Polizei, Feuerwehr, Krankenhaus, Schulen/Uni mit Einzugsbereichen; Bezirke mit eigenen Regeln (Doktrin, Steuern, Hochhausverbot); Lärm, Verschmutzung, Grundwasser.
+## Stufe 4 – Stadtdienste & Bezirke ✅ (umgesetzt)
+Polizei (Kriminalität aus Arbeitslosigkeit, Armut und Landwert), Feuerwehr (Brände mit Ausbreitung, abschaltbar), Krankenhaus, Universität, alle mit Einzugsbereichen und eigenen Ansichten. Bezirke malen, benennen, mit eigenen Regeln: Doktrin pro Bezirk, Hochhausverbot, Autoarm, Steuerzuschlag/-rabatt.
+
+Noch offen (verschoben): Grundwasser-Verschmutzung, Lärm als eigene Ansicht, Einsatzfahrzeuge auf den Straßen (Erreichbarkeit statt Radius), Gefängnis/Müllabfuhr, Bildungsstand der Bewohner als Voraussetzung für Hightech-Jobs.
 
 ## Stufe 5 – Atmosphäre & Langzeit
 Wetter, Jahreszeiten (Schnee!), Meilensteine/Freischaltungen, Ereignisse (Streik, Börsencrash, Planübererfüllung), größere Karten, Fotomodus, Sandbox.

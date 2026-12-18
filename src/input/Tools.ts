@@ -7,6 +7,7 @@ import type { World } from '../world/World';
 import { TRANSIT_INFO, TransitMode, canPlaceStop, createLine, defaultVehicles, lineCost, routeLine } from '../sim/Transit';
 import type { PreviewRenderer } from '../render/PreviewRenderer';
 import type { CameraController } from '../render/CameraController';
+import { createDistrict, districtById, paintDistrict, removeDistrict } from '../sim/Districts';
 
 export type ToolId =
   | { type: 'select' }
@@ -17,7 +18,8 @@ export type ToolId =
   | { type: 'block'; block: BlockId }
   | { type: 'mikrorayon' }
   | { type: 'oneway' }
-  | { type: 'line'; mode: TransitMode };
+  | { type: 'line'; mode: TransitMode }
+  | { type: 'district'; action: 'new' | 'paint' | 'erase' };
 
 export const toolKey = (t: ToolId): string => {
   switch (t.type) {
@@ -26,6 +28,7 @@ export const toolKey = (t: ToolId): string => {
     case 'service': return `service:${t.service}`;
     case 'block': return `block:${t.block}`;
     case 'line': return `line:${t.mode}`;
+    case 'district': return `district:${t.action}`;
     default: return t.type;
   }
 };
@@ -51,6 +54,8 @@ export class Tools {
   pending: { x: number; z: number } | null = null;
   /** Stops of the transit line being drawn. */
   draft: number[] = [];
+  /** District that "Bezirk erweitern" paints into when the drag starts outside any district. */
+  activeDistrict = 0;
   onSelect: (x: number, z: number, ndc: THREE.Vector2) => void = () => {};
   onChange: () => void = () => {};
 
@@ -228,6 +233,7 @@ export class Tools {
       case 'oneway': return roadLine(s.x, s.z, h.x, h.z);
       case 'zone':
       case 'mikrorayon':
+      case 'district':
       case 'bulldoze': return rect(s.x, s.z, h.x, h.z);
       default: return [];
     }
@@ -268,6 +274,14 @@ export class Tools {
       const cells = this.cells();
       for (const [x, z] of cells) out.push({ x, z, ok: canZone(w, idx(x, z)), color });
       if (cells.length) text = t.zone === Zone.None ? 'Zone entfernen' : `${ZONE_INFO[t.zone as 1].name} – nur bis 3 Felder neben Straßen`;
+    } else if (t.type === 'district') {
+      const cells = this.cells();
+      const target = this.paintTarget();
+      const color = t.action === 'erase' ? 0xffffff : target?.color ?? 0xffffff;
+      for (const [x, z] of cells) out.push({ x, z, ok: t.action === 'erase' || w.terrain[idx(x, z)] === 0, color });
+      if (t.action === 'new') text = cells.length > 1 ? 'Neuer Bezirk: Rechteck loslassen = gründen' : 'Neuer Bezirk: Rechteck über das Viertel ziehen';
+      else if (t.action === 'paint') text = target ? `Bezirk „${target.name}“ erweitern: Rechteck ziehen` : 'Bezirk erweitern: in einem Bezirk beginnen und ziehen';
+      else text = 'Bezirksgrenzen entfernen: Rechteck ziehen';
     } else if (t.type === 'bulldoze') {
       const cells = this.cells();
       for (const [x, z] of cells) out.push({ x, z, ok: true, color: 0xff9a3a });
@@ -283,7 +297,7 @@ export class Tools {
       const o = this.blockOrigin(t.block, this.hover);
       const check = canPlaceBlock(w, t.block, o.x, o.z, this.rotated);
       for (let dz = 0; dz < o.d; dz++) for (let dx = 0; dx < o.w; dx++) out.push({ x: o.x + dx, z: o.z + dz, ok: check.ok, color: 0xe8d9b0 });
-      text = `${info.name} (${info.floors} Etagen, ${info.capacity} Bewohner): ${blockCost(w, t.block).toLocaleString('de-DE')} € · ${this.touch ? '↻' : 'R'} = drehen${check.ok ? '' : ' – ' + check.reason}`;
+      text = `${info.name} (${info.floors} Etagen, ${info.capacity} Bewohner): ${blockCost(w, t.block, inBounds(o.x, o.z) ? idx(o.x, o.z) : -1).toLocaleString('de-DE')} € · ${this.touch ? '↻' : 'R'} = drehen${check.ok ? '' : ' – ' + check.reason}`;
     } else if (t.type === 'mikrorayon' && this.hover) {
       const s = this.start ?? this.hover;
       const layout = planMikrorayon(w, s.x, s.z, this.hover.x, this.hover.z);
@@ -314,6 +328,37 @@ export class Tools {
     this.tooltip.style.display = text ? 'block' : 'none';
   }
 
+  /** District the current drag paints into ("erweitern": the one under the drag start, else the last used one). */
+  private paintTarget() {
+    const t = this.tool;
+    if (t.type !== 'district' || t.action !== 'paint') return undefined;
+    const s = this.start ?? this.hover;
+    const under = s ? this.world.district[idx(s.x, s.z)] : 0;
+    return districtById(this.world, under || this.activeDistrict);
+  }
+
+  private applyDistrict(action: 'new' | 'paint' | 'erase', cells: [number, number][]): void {
+    const w = this.world;
+    if (action === 'erase') {
+      paintDistrict(w, cells, 0);
+    } else {
+      let d = action === 'paint' ? this.paintTarget() : undefined;
+      const created = !d;
+      if (!d) d = createDistrict(w) ?? undefined;
+      if (!d) {
+        w.events.emit('notify', { text: 'Maximal 24 Bezirke möglich.', kind: 'warn' });
+        return;
+      }
+      const n = paintDistrict(w, cells, d.id);
+      if (created && n === 0) removeDistrict(w, d.id);
+      else {
+        this.activeDistrict = d.id;
+        if (created) w.events.emit('notify', { text: `🗺️ Bezirk „${d.name}“ gegründet – Regeln im Menü „Bezirke“.`, kind: 'good' });
+      }
+    }
+    this.onChange();
+  }
+
   private up(e: PointerEvent): void {
     const w = this.world;
     const t = this.tool;
@@ -341,6 +386,7 @@ export class Tools {
         if (r.message) w.events.emit('notify', { text: r.message, kind: 'info' });
       }
       else if (t.type === 'zone') setZone(w, cells, t.zone);
+      else if (t.type === 'district') this.applyDistrict(t.action, cells);
       else if (t.type === 'bulldoze') bulldoze(w, cells);
     }
     this.start = null;

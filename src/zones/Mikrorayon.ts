@@ -132,7 +132,7 @@ export function planMikrorayon(world: World, ax: number, az: number, bx: number,
   for (const it of items) {
     if (it.type === 'road') cost += ROAD_INFO[RoadType.Street].cost;
     else if (it.type === 'block') {
-      cost += blockCost(world, it.id);
+      cost += blockCost(world, it.id, idx(it.x, it.z));
       residents += BLOCK_INFO[it.id].capacity;
     } else cost += SERVICE_INFO[it.kind].cost;
   }

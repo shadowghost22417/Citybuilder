@@ -94,6 +94,35 @@ Tipp: In Safari „Teilen → Zum Home-Bildschirm“ – dann startet das Spiel 
 - Infopanel zeigt Pendelmix (🚗/🚏/🚶), Linien, Warenversorgung; Haushalt zeigt Handel und ÖPNV-Kosten.
 - Spielstände von Stufe 1/2 laden weiterhin.
 
+## Stufe 4: Stadtdienste und Bezirke
+
+- **Neue Dienste** 🚒 (Kategorie „Dienste“):
+  - **Polizeiwache** 🚓 senkt die Kriminalität im Umkreis auf ein Drittel.
+  - **Feuerwache** 🚒 löscht Brände nach 2 Tagen und beugt neuen vor.
+  - **Krankenhaus** 🏥 macht Bewohner zufriedener und mildert Abgase.
+  - Alle drei brauchen Strom, sonst wirken sie nicht.
+- **Universität** 🎓 (ab 2.500 Einwohnern, Kategorie „Öffentlich“): Landwert und Zufriedenheit in großem Umkreis.
+- **Kriminalität**:
+  - Ursachen: Arbeitslosigkeit, niedriger Landwert und Armut. In der Marktstadt wiegt Armut schwerer, die Planstadt kontrolliert strenger.
+  - Erst ab etwa 400 Einwohnern spürbar.
+  - Senkt Zufriedenheit und Landwert.
+- **Brände** 🔥:
+  - Industrie brennt häufiger.
+  - Ohne Feuerwache brennt ein Gebäude nach 6 Tagen ab und das Feuer kann auf Nachbarn überspringen.
+  - Flammen und Rauch sind auf der Karte sichtbar.
+  - Abschaltbar im Menü („🔥 Brände: An/Aus“).
+- **Bezirke** 🗺️:
+  - Werkzeuge „Neu“, „Erweitern“ und „Entfernen“: Rechtecke über die Karte ziehen. Bezirke bekommen automatisch Namen (umbenennbar) und Farben, die Namen schweben über der Karte.
+  - Regeln im Menü „🗺️ Bezirke“:
+    - **eigene Doktrin** (Plan/Markt, mindestens ±70), z. B. eine Plattenbau-Siedlung in der Marktmetropole oder ein Bankenviertel in der Planstadt
+    - **Hochhausverbot** (max. Stufe 2, keine Plattenbauten über 5 Etagen)
+    - **Autoarm** (halb so viele Autos)
+    - **Steuern** ±3 Prozentpunkte
+  - Pro Bezirk werden Einwohner, Arbeitsplätze, Zufriedenheit und Kriminalität angezeigt.
+- **Neue Ansichten**: Kriminalität, Feuerwehr, Gesundheit, Bildung (Schule/Uni) und Bezirke. Die Ansichts-Leiste rechts hat jetzt zwei Spalten.
+- Infopanel und Haushalt zeigen Kriminalität, Abdeckung durch die Dienste, Brände und Bezirk.
+- Spielstände von Stufe 1–3 laden weiterhin (Format v3).
+
 Die komplette Feature-Roadmap steht in [design/GAME_DESIGN.md](design/GAME_DESIGN.md).
 
 ## Projektstruktur

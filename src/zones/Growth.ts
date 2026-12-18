@@ -1,5 +1,5 @@
 import { LEVEL_THRESHOLDS, growCapacity, maxLevel } from '../buildings/Catalog';
-import { marketFactor, planFactor } from '../sim/Doctrine';
+import { marketFactorAt, planFactorAt, policyAt, styleAt } from '../sim/Doctrine';
 import { growBuilding, removeBuilding } from '../world/Actions';
 import { GrowKind, RoadType, SIZE, ZONE_INFO, Zone, idx, inBounds } from '../world/constants';
 import type { Building, World } from '../world/World';
@@ -83,7 +83,6 @@ export function growthTick(world: World, rand: () => number): void {
 /** Monthly: level up thriving buildings, abandon ones without services. */
 export function monthlyBuildingUpdate(world: World, rand: () => number): void {
   const remove: number[] = [];
-  const market = marketFactor(world);
   for (const b of world.buildings.values()) {
     if (b.zone === Zone.None) continue;
     const hasRoad = world.roadDist[idx(b.x, b.z)] <= 3 || hasAnyAccess(world, b);
@@ -93,19 +92,23 @@ export function monthlyBuildingUpdate(world: World, rand: () => number): void {
       remove.push(b.id);
       continue;
     }
+    const cell = idx(b.x, b.z);
     // Under the plan, private shops and offices stagnate (no level-ups for commerce).
-    if (b.kind === 'com' && planFactor(world) >= 0.5) continue;
+    if (b.kind === 'com' && planFactorAt(world, cell) >= 0.5) continue;
     // Shops only grow with a steady supply of goods.
     if (b.kind === 'com' && (b.goods ?? 1) < 0.5) continue;
+    // A burning building doesn't get an extra floor.
+    if (b.fire) continue;
     const high = ZONE_INFO[b.zone as 1].high;
-    if (b.level < maxLevel(high, b.w * b.d, market) && b.built >= 1 && b.troubled === 0) {
+    if (b.level < levelCap(world, b, high) && b.built >= 1 && b.troubled === 0) {
       const v = avgLandValue(world, b);
       const full = b.capacity > 0 && b.occupants / b.capacity > (b.kind === 'res' ? 0.78 : 0.68);
       if (v >= LEVEL_THRESHOLDS[b.level] && full && b.happiness > 0.55 && rand() < 0.12) {
         b.level++;
         b.capacity = growCapacity(b.kind as GrowKind, high, b.level, b.w * b.d);
         // Rebuilding adopts the current architectural style of the city.
-        b.style = planFactor(world) >= 0.5 ? 'plan' : market >= 0.5 ? 'markt' : b.style;
+        const style = styleAt(world, cell);
+        b.style = style === 'neutral' ? b.style : style;
         if (b.level === 4) world.events.emit('notify', { text: '🏙️ Ein Wolkenkratzer wächst in den Himmel!', kind: 'good' });
         b.built = 0.35;
         world.events.emit('buildingChanged', b.id);
@@ -117,6 +120,16 @@ export function monthlyBuildingUpdate(world: World, rand: () => number): void {
     world.events.emit('notify', { text: 'Ein Gebäude wurde verlassen (Strom, Wasser oder Straße fehlt).', kind: 'warn' });
   }
 }
+
+/** Highest level a building may reach: skyscrapers need a market doctrine, a district's highrise ban stops at 2. */
+export function levelCap(world: World, b: Building, high: boolean): number {
+  const cell = idx(b.x, b.z);
+  const cap = maxLevel(high, b.w * b.d, marketFactorAt(world, cell));
+  return policyAt(world, cell)?.highriseBan ? Math.min(cap, HIGHRISE_BAN_LEVEL) : cap;
+}
+
+/** Level cap in districts with a highrise ban. */
+export const HIGHRISE_BAN_LEVEL = 2;
 
 function hasAnyAccess(world: World, b: Building): boolean {
   for (let dz = 0; dz < b.d; dz++) for (let dx = 0; dx < b.w; dx++) if (world.roadDist[idx(b.x + dx, b.z + dz)] <= 3) return true;

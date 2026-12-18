@@ -23,7 +23,9 @@ export enum Zone {
 }
 
 export type GrowKind = 'res' | 'com' | 'ind';
-export type ServiceKind = 'power' | 'water' | 'park' | 'school' | 'store' | 'kombinat' | 'kulturpalast' | 'boerse' | 'bigpark';
+export type ServiceKind =
+  | 'power' | 'water' | 'park' | 'school' | 'store' | 'kombinat' | 'kulturpalast' | 'boerse' | 'bigpark'
+  | 'police' | 'fire' | 'hospital' | 'university';
 export type BuildingKind = GrowKind | ServiceKind;
 
 export const ZONE_INFO: Record<Exclude<Zone, Zone.None>, { kind: GrowKind; high: boolean; name: string; color: number }> = {
@@ -84,6 +86,10 @@ export const SERVICE_INFO: Record<ServiceKind, ServiceInfo> = {
   kombinat: { name: 'Kombinat', w: 4, d: 4, cost: 22000, upkeep: 250, radius: 0, supply: 0, jobs: 480, sector: 'ind', doctrine: 'plan', pollution: [1.2, 14], description: 'Riesiger Industriebetrieb – Motor des Fünfjahresplans.' },
   kulturpalast: { name: 'Kulturpalast', w: 3, d: 3, cost: 30000, upkeep: 400, radius: 18, supply: 0, jobs: 60, sector: 'com', doctrine: 'plan', landValue: 0.25, description: 'Wahrzeichen der Planstadt. Macht die ganze Stadt zufriedener.' },
   boerse: { name: 'Börse', w: 3, d: 2, cost: 40000, upkeep: 300, radius: 16, supply: 0, jobs: 120, sector: 'com', doctrine: 'markt', landValue: 0.3, description: 'Wahrzeichen der Metropole. Bringt Finanzeinnahmen und Landwert.' },
+  police: { name: 'Polizeiwache', w: 2, d: 2, cost: 5000, upkeep: 210, radius: 16, supply: 0, jobs: 35, sector: 'com', description: 'Senkt die Kriminalität im Umkreis stark.' },
+  fire: { name: 'Feuerwache', w: 2, d: 2, cost: 5000, upkeep: 200, radius: 16, supply: 0, jobs: 30, sector: 'com', description: 'Löscht Brände im Umkreis, bevor Gebäude abbrennen.' },
+  hospital: { name: 'Krankenhaus', w: 3, d: 3, cost: 12000, upkeep: 380, radius: 22, supply: 0, jobs: 120, sector: 'com', landValue: 0.05, description: 'Gesundheit: Bewohner im Umkreis sind zufriedener, Abgase schaden weniger.' },
+  university: { name: 'Universität', w: 4, d: 3, cost: 25000, upkeep: 450, radius: 28, supply: 0, jobs: 150, sector: 'com', landValue: 0.14, description: 'Hochschule: Landwert und Zufriedenheit in großem Umkreis.' },
   bigpark: { name: 'Stadtpark', w: 3, d: 3, cost: 6000, upkeep: 90, radius: 13, supply: 0, jobs: 5, doctrine: 'markt', landValue: 0.32, description: 'Großer zentraler Park – lässt Luxusviertel entstehen.' },
 };
 
@@ -108,6 +114,12 @@ export const BLOCK_INFO: Record<BlockId, BlockInfo> = {
   p16: { name: 'Punkthochhaus', w: 2, d: 2, floors: 16, capacity: 300, cost: 5500, doctrine: 'plan', description: '16 Etagen auf kleiner Fläche.' },
   riegel: { name: 'Wohnriegel', w: 8, d: 1, floors: 12, capacity: 620, cost: 9000, doctrine: 'plan', description: 'Langer Riegel – Wohnraum für die Massen.' },
 };
+
+/** Population needed for a university. */
+export const UNIVERSITY_UNLOCK_POP = 2500;
+/** Below these populations there is no noticeable crime / no fires. */
+export const CRIME_MIN_POP = 400;
+export const FIRE_MIN_POP = 300;
 
 /** Population needed before the city doctrine can be chosen. */
 export const DOCTRINE_UNLOCK_POP = 1000;

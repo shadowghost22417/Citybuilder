@@ -3,8 +3,10 @@ import { computeBudget, LOAN_MAX, LOAN_STEP, repayLoan, takeLoan } from '../sim/
 import type { Simulation } from '../sim/Simulation';
 import { congestion } from '../sim/Traffic';
 import { roadCapacity } from '../roads/Roads';
-import { BLOCK_INFO, BlockId, DOCTRINE_UNLOCK_POP, HIGHWAY_UNLOCK_POP, DoctrineReq, ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind, ZONE_INFO, Zone, idx } from '../world/constants';
-import { doctrineLabel, marketFactor, meetsDoctrine, monthIndex, planFactor, WEALTH_NAME, wealthOf } from '../sim/Doctrine';
+import { BLOCK_INFO, BlockId, DOCTRINE_UNLOCK_POP, HIGHWAY_UNLOCK_POP, UNIVERSITY_UNLOCK_POP, DoctrineReq, ROAD_INFO, RoadType, SERVICE_INFO, ServiceKind, ZONE_INFO, Zone, idx } from '../world/constants';
+import { DISTRICT_DOCTRINE, doctrineAvailable, doctrineLabel, marketFactor, monthIndex, planFactor, WEALTH_NAME, wealthOf } from '../sim/Doctrine';
+import { TAX_DELTA_MAX, districtById, districtStats, removeDistrict } from '../sim/Districts';
+import type { DistrictDoctrine } from '../world/World';
 import { blockCost } from '../world/Actions';
 import { carShare } from '../sim/Traffic';
 import { avgLandValue } from '../zones/Growth';
@@ -45,6 +47,7 @@ export class UI {
   private budget = el('div', 'panel window');
   private doctrineWin = el('div', 'panel window');
   private linesWin = el('div', 'panel window');
+  private districtsWin = el('div', 'panel window');
   private flyout = el('div', 'panel');
   private categories: Category[] = [];
   private openCategory: string | null = null;
@@ -66,6 +69,9 @@ export class UI {
   private overlay: OverlayKind = 'none';
   private quality: 'high' | 'low';
   private dayMode: 'cycle' | 'day' | 'night' = 'cycle';
+  private firesButton: HTMLButtonElement | null = null;
+  /** Called when a district was renamed or recoloured (map labels). */
+  onDistrictsEdited: () => void = () => {};
 
   constructor(private world: World, private sim: Simulation, private tools: Tools, private cb: UICallbacks, quality: 'high' | 'low') {
     this.quality = quality;
@@ -77,6 +83,7 @@ export class UI {
     this.budget.id = 'budget';
     this.doctrineWin.id = 'doctrine';
     this.linesWin.id = 'lines';
+    this.districtsWin.id = 'districts';
     this.flyout.id = 'flyout';
     this.help.id = 'help';
     this.legend.id = 'legend';
@@ -90,7 +97,7 @@ export class UI {
       if (this.tools.tool.type === 'select') this.closeFlyout();
     };
     this.actions.append(this.actRotate, this.actOk, this.actCancel);
-    document.body.append(this.actions, this.linesWin, this.flyout, this.doctrineWin, this.top, this.toolbar, this.side, this.menu, this.info, this.budget, this.help, this.legend, this.tooltip, this.toasts);
+    document.body.append(this.actions, this.linesWin, this.districtsWin, this.flyout, this.doctrineWin, this.top, this.toolbar, this.side, this.menu, this.info, this.budget, this.help, this.legend, this.tooltip, this.toasts);
     this.buildToolbar();
     this.buildSide();
     this.buildMenu();
@@ -106,12 +113,13 @@ export class UI {
   }
 
   private buildToolbar(): void {
-    const svc = (k: ServiceKind, icon: string, label: string): ToolDef => ({
+    const svc = (k: ServiceKind, icon: string, label: string, minPop?: number): ToolDef => ({
       tool: { type: 'service', service: k },
       icon,
       label,
-      title: `${SERVICE_INFO[k].name} – ${eur(SERVICE_INFO[k].cost)}. ${SERVICE_INFO[k].description}`,
+      title: `${SERVICE_INFO[k].name} – ${eur(SERVICE_INFO[k].cost)}, Unterhalt ${eur(SERVICE_INFO[k].upkeep)}/Monat. ${SERVICE_INFO[k].description}`,
       doctrine: SERVICE_INFO[k].doctrine,
+      minPop,
     });
     const blk = (id: BlockId, icon: string, label: string): ToolDef => ({
       tool: { type: 'block', block: id },
@@ -160,7 +168,22 @@ export class UI {
           title: `${TRANSIT_INFO[m].name}-Linie: Haltestellen nacheinander auf Straßen antippen, ✓ = fertig (Rundkurs). Haltestelle ${eur(TRANSIT_INFO[m].stopCost)}${TRANSIT_INFO[m].cellCost ? `, ${m === 'tram' ? 'Gleise' : 'Tunnel'} ${eur(TRANSIT_INFO[m].cellCost)}/Feld` : ''}, Fahrzeug ${eur(TRANSIT_INFO[m].vehicleCost)}, ${TRANSIT_INFO[m].capacity} Fahrgäste/Monat je Fahrzeug.`,
         })),
       },
-      { id: 'public', icon: '🏫', label: 'Öffentlich', tools: [svc('park', '🌲', 'Park'), svc('school', '🏫', 'Schule'), svc('store', '🛒', 'Kaufhalle')] },
+      {
+        id: 'public', icon: '🏫', label: 'Öffentlich', tools: [
+          svc('park', '🌲', 'Park'),
+          svc('school', '🏫', 'Schule'),
+          svc('university', '🎓', 'Uni', UNIVERSITY_UNLOCK_POP),
+          svc('store', '🛒', 'Kaufhalle'),
+        ],
+      },
+      { id: 'safety', icon: '🚒', label: 'Dienste', tools: [svc('police', '🚓', 'Polizei'), svc('fire', '🚒', 'Feuerwehr'), svc('hospital', '🏥', 'Klinik')] },
+      {
+        id: 'districts', icon: '🗺️', label: 'Bezirke', tools: [
+          { tool: { type: 'district', action: 'new' }, icon: '🗺️', label: 'Neu', title: 'Neuer Bezirk: Rechteck über ein Viertel ziehen. Regeln im Menü „Bezirke“.' },
+          { tool: { type: 'district', action: 'paint' }, icon: '🖌️', label: 'Erweitern', title: 'Bezirk erweitern: im Bezirk beginnen und ziehen.' },
+          { tool: { type: 'district', action: 'erase' }, icon: '🧽', label: 'Entfernen', title: 'Flächen aus Bezirken entfernen.' },
+        ],
+      },
       {
         id: 'landmarks', icon: '🏛️', label: 'Wahrzeichen', tools: [
           svc('kombinat', '🏭', 'Kombinat'),
@@ -239,6 +262,11 @@ export class UI {
       ['power', '⚡', 'Strom'],
       ['water', '💧', 'Wasser'],
       ['transit', '🚏', 'ÖPNV'],
+      ['crime', '🚓', 'Krimin.'],
+      ['fire', '🚒', 'Feuer'],
+      ['health', '🏥', 'Gesundh.'],
+      ['education', '🎓', 'Bildung'],
+      ['districts', '🗺️', 'Bezirke'],
     ];
     for (const [k, icon, label] of defs) {
       const b = el('button', 'tool', `${icon}<small>${label}</small>`);
@@ -260,6 +288,11 @@ export class UI {
       power: '<b>Strom</b><br>Gelb = versorgt. Leitungen laufen unter Straßen.',
       water: '<b>Wasser</b><br>Blau = versorgt. Rohre laufen unter Straßen.',
       transit: '<b>ÖPNV</b><br>Linien in ihrer Farbe, Haltestellen weiß.<br>Details im Menü „Linien“.',
+      crime: '<b>Kriminalität</b><div class="grad" style="background:linear-gradient(90deg,#fee08b,#d73027)"></div>wenig → viel · <span style="color:#6f9bff">Blau</span> = Polizeischutz',
+      fire: '<b>Feuerwehr</b><br><span style="color:#ff9a5a">Orange</span> = geschützt. Ohne Schutz brennen Gebäude ab.',
+      health: '<b>Gesundheit</b><br><span style="color:#ff7c94">Rosa</span> = Krankenhaus in der Nähe.',
+      education: '<b>Bildung</b><br><span style="color:#b08cff">Lila</span> = Schule · <span style="color:#ffc94a">Gold</span> = Universität',
+      districts: '<b>Bezirke</b><br>Eigene Regeln je Viertel – Menü „Bezirke“.',
     };
     this.legend.innerHTML = legends[k] ?? '';
     this.legend.style.display = legends[k] ? 'block' : 'none';
@@ -276,6 +309,7 @@ export class UI {
     mk('📊 Haushalt', 'Steuern, Kredite, Bilanz', () => this.toggle(this.budget, () => this.renderBudget()));
     mk('🏛️ Doktrin', 'Plan oder Markt – Fünfjahresplan', () => this.toggle(this.doctrineWin, () => this.renderDoctrine()));
     mk('🚏 Linien', 'Bus, Straßenbahn, Metro', () => this.toggle(this.linesWin, () => this.renderLines()));
+    mk('🗺️ Bezirke', 'Bezirke mit eigenen Regeln', () => this.toggle(this.districtsWin, () => this.renderDistricts()));
     mk('💾 Speichern', 'Im Browser speichern', () => this.cb.save());
     mk('📂 Laden', 'Spielstand laden', () => this.cb.load());
     mk('✨ Neu', 'Neue Karte', () => confirm('Neue Stadt beginnen? Ungespeicherter Fortschritt geht verloren.') && this.cb.newGame());
@@ -291,6 +325,12 @@ export class UI {
       d.textContent = modes[this.dayMode];
       this.cb.setDayMode(this.dayMode);
     });
+    const fires = mk('', 'Brände an/aus', () => {
+      this.world.fires = !this.world.fires;
+      fires.textContent = this.world.fires ? '🔥 Brände: An' : '🔥 Brände: Aus';
+    });
+    fires.textContent = this.world.fires ? '🔥 Brände: An' : '🔥 Brände: Aus';
+    this.firesButton = fires;
     mk('❔', 'Hilfe', () => this.toggle(this.help));
   }
 
@@ -304,6 +344,8 @@ export class UI {
       oder <b>Markt</b> (Wolkenkratzer, Börse, Luxusviertel – aber Arm und Reich). Einfache Plattenbauten 🏢 gehen immer.</p>
       <p>Behalte die <b>Nachfrage-Balken</b> (W/G/I) oben im Blick. Staus 🚦 machen Bewohner unglücklich – baue Alleen und alternative Routen.
       Parks und Wasserlage erhöhen den Landwert – so wachsen Gebäude auf Stufe 2 und 3.</p>
+      <p><b>Dienste</b> 🚒: Polizei senkt Kriminalität, die Feuerwehr löscht Brände (ohne sie brennen Häuser ab), Krankenhäuser und die Uni machen Bewohner zufriedener.
+      <b>Bezirke</b> 🗺️: Viertel abgrenzen und eigene Regeln geben – eigene Doktrin, Hochhausverbot, Autoarm, Steuern. Die Ansichten rechts zeigen Abdeckung und Probleme.</p>
       <p><b>iPad / Touch:</b> 1 Finger ziehen = bauen (im Info-Werkzeug: Karte schieben) · 2 Finger: schieben, auseinanderziehen = zoomen, drehen = Blick drehen ·
       3 Finger hoch/runter = neigen · Gebäude: antippen zeigt Vorschau, nochmal tippen oder ✓ baut · ↻ dreht Plattenbauten · ✕ bricht ab.</p>
       <p><b>Tastatur/Maus:</b> <kbd>WASD</kbd> bewegen · <kbd>Q</kbd>/<kbd>E</kbd> drehen · <kbd>Mausrad</kbd> zoomen · <kbd>Rechte Maustaste</kbd> drehen/neigen ·
@@ -343,7 +385,7 @@ export class UI {
 
   private unlocked(d: ToolDef): boolean {
     if (d.minPop && !this.world.sandbox && this.world.stats.population < d.minPop) return false;
-    return meetsDoctrine(this.world, d.doctrine);
+    return doctrineAvailable(this.world, d.doctrine);
   }
 
   private syncTools(): void {
@@ -424,6 +466,93 @@ export class UI {
     if (this.info.classList.contains('open')) this.renderInfo();
     if (this.budget.classList.contains('open')) this.renderBudgetNumbers();
     if (this.linesWin.classList.contains('open')) this.renderLineNumbers();
+    if (this.districtsWin.classList.contains('open')) this.renderDistrictNumbers();
+    if (this.firesButton) this.firesButton.textContent = w.fires ? '🔥 Brände: An' : '🔥 Brände: Aus';
+  }
+
+  private renderDistricts(): void {
+    const w = this.world;
+    const locked = !w.doctrineUnlocked;
+    const docOpt = (v: DistrictDoctrine, label: string, cur: DistrictDoctrine) =>
+      `<option value="${v}" ${v === cur ? 'selected' : ''} ${locked && v !== 'stadt' ? 'disabled' : ''}>${label}</option>`;
+    const rows = w.districts.map((d) => `
+      <div class="district-row" data-d="${d.id}">
+        <div class="row"><span><i class="dot" style="background:#${d.color.toString(16).padStart(6, '0')}"></i><input class="dname" data-name="${d.id}" maxlength="24"></span>
+          <span><button class="btn mini" data-ext="${d.id}" title="Bezirk erweitern">🖌️</button> <button class="btn mini" data-deld="${d.id}" title="Bezirk auflösen">🗑️</button></span></div>
+        <div class="row"><span>Doktrin</span><select data-doc="${d.id}">
+          ${docOpt('stadt', 'wie die Stadt', d.policy.doctrine)}${docOpt('plan', '◀ Plan', d.policy.doctrine)}${docOpt('markt', 'Markt ▶', d.policy.doctrine)}</select></div>
+        <div class="row"><label><input type="checkbox" data-ban="${d.id}" ${d.policy.highriseBan ? 'checked' : ''}> Hochhausverbot</label>
+          <label><input type="checkbox" data-car="${d.id}" ${d.policy.carLimit ? 'checked' : ''}> Autoarm</label></div>
+        <div class="row"><span>Steuern</span><span><input type="range" min="${-TAX_DELTA_MAX}" max="${TAX_DELTA_MAX}" step="1" value="${d.policy.taxDelta}" data-tax="${d.id}"> <b data-taxv="${d.id}"></b></span></div>
+        <div class="row"><span data-st="${d.id}"></span></div>
+      </div>`).join('<hr>');
+    this.districtsWin.innerHTML = `<h3>🗺️ Bezirke <button data-close>×</button></h3>
+      ${rows || '<p>Noch keine Bezirke. Unten unter <b>🗺️ Bezirke</b> „Neu“ wählen und ein Rechteck über ein Viertel ziehen.</p>'}
+      <p style="color:var(--muted);margin-bottom:0">${locked ? `🔒 Eigene Doktrin pro Bezirk ab ${DOCTRINE_UNLOCK_POP.toLocaleString('de-DE')} Einwohnern. ` : ''}Eigene Doktrin = mindestens ±${DISTRICT_DOCTRINE} im Bezirk: z. B. eine Plattenbau-Siedlung in der Marktstadt oder ein Bankenviertel in der Planstadt.
+      Hochhausverbot: Gebäude bleiben bei Stufe 2, keine Plattenbauten über 5 Etagen. Autoarm: halb so viele Autos, mehr ÖPNV und Fußwege.</p>`;
+    (this.districtsWin.querySelector('[data-close]') as HTMLElement).onclick = () => this.districtsWin.classList.remove('open');
+    const byId = (el: HTMLElement, key: string) => districtById(w, Number(el.dataset[key]));
+    const changed = () => {
+      w.events.emit('districtsChanged');
+      this.onDistrictsEdited();
+    };
+    this.districtsWin.querySelectorAll<HTMLInputElement>('input[data-name]').forEach((inp) => {
+      const d = byId(inp, 'name');
+      inp.value = d?.name ?? '';
+      inp.onchange = () => {
+        if (d && inp.value.trim()) d.name = inp.value.trim();
+        changed();
+      };
+    });
+    this.districtsWin.querySelectorAll<HTMLSelectElement>('select[data-doc]').forEach((sel) => {
+      sel.onchange = () => {
+        const d = byId(sel, 'doc');
+        if (d) d.policy.doctrine = sel.value as DistrictDoctrine;
+        changed();
+      };
+    });
+    this.districtsWin.querySelectorAll<HTMLInputElement>('input[data-ban]').forEach((c) => (c.onchange = () => {
+      const d = byId(c, 'ban');
+      if (d) d.policy.highriseBan = c.checked;
+      changed();
+    }));
+    this.districtsWin.querySelectorAll<HTMLInputElement>('input[data-car]').forEach((c) => (c.onchange = () => {
+      const d = byId(c, 'car');
+      if (d) d.policy.carLimit = c.checked;
+      changed();
+    }));
+    this.districtsWin.querySelectorAll<HTMLInputElement>('input[data-tax]').forEach((inp) => (inp.oninput = () => {
+      const d = byId(inp, 'tax');
+      if (d) d.policy.taxDelta = Number(inp.value);
+      this.renderDistrictNumbers();
+    }));
+    this.districtsWin.querySelectorAll<HTMLElement>('[data-ext]').forEach((b) => (b.onclick = () => {
+      this.tools.activeDistrict = Number(b.dataset.ext);
+      this.districtsWin.classList.remove('open');
+      this.tools.setTool({ type: 'district', action: 'paint' });
+    }));
+    this.districtsWin.querySelectorAll<HTMLElement>('[data-deld]').forEach((b) => (b.onclick = () => {
+      const d = byId(b, 'deld');
+      if (d && confirm(`Bezirk „${d.name}“ auflösen? Die Gebäude bleiben stehen.`)) {
+        removeDistrict(w, d.id);
+        this.renderDistricts();
+      }
+    }));
+    this.renderDistrictNumbers();
+  }
+
+  private renderDistrictNumbers(): void {
+    const w = this.world;
+    const stats = districtStats(w);
+    for (const d of w.districts) {
+      const st = this.districtsWin.querySelector(`[data-st="${d.id}"]`) as HTMLElement | null;
+      if (!st) return this.renderDistricts();
+      const s = stats.get(d.id)!;
+      st.textContent = `👥 ${Math.round(s.population).toLocaleString('de-DE')} · 💼 ${Math.round(s.jobs).toLocaleString('de-DE')} · 🙂 ${s.population ? pct(s.happiness) : '–'} · 🚓 ${s.population ? pct(s.crime) : '–'}`;
+      const tv = this.districtsWin.querySelector(`[data-taxv="${d.id}"]`) as HTMLElement | null;
+      if (tv) tv.textContent = `${d.policy.taxDelta > 0 ? '+' : ''}${d.policy.taxDelta} %`;
+    }
+    if (this.districtsWin.querySelectorAll('[data-st]').length !== w.districts.length) this.renderDistricts();
   }
 
   private renderLines(): void {
@@ -496,6 +625,7 @@ export class UI {
       if (b.zone !== Zone.None) title += b.level >= 4 ? ' · Wolkenkratzer' : ` · Stufe ${b.level}`;
       if (b.zone === Zone.None && !b.blueprint) rows.push(['', `<i>${SERVICE_INFO[b.kind as ServiceKind].description}</i>`]);
       if (b.built < 1) rows.push(['Status', `Im Bau (${pct(b.built)})`]);
+      if (['police', 'fire', 'hospital', 'university', 'school'].includes(b.kind) && !b.powered) rows.push(['Strom', '❌ fehlt – ohne Strom keine Wirkung']);
       if (b.kind === 'res') rows.push(['Bewohner', `${Math.round(b.occupants)} / ${b.capacity}`]);
       else if (b.kind !== 'park') rows.push(['Arbeitsplätze', `${Math.round(b.occupants)} / ${b.capacity}`]);
       if (b.kind === 'res' || b.kind === 'com' || b.kind === 'ind') {
@@ -506,6 +636,13 @@ export class UI {
           rows.push(['Haushalte', WEALTH_NAME[wealthOf(avgLandValue(w, b), b.level)]]);
           rows.push(['Schule', w.education[i] ? '✅' : '– keine in der Nähe']);
           rows.push(['Einkaufen', w.shops[i] ? '✅' : '❌ Mangel – Kaufhalle bauen']);
+        }
+        if (b.fire) rows.push(['🔥 Brand', w.fireCover[i] ? 'Feuerwehr löscht …' : '❌ keine Feuerwache – brennt ab!']);
+        rows.push(['Kriminalität', `${pct(b.crime ?? 0)}${w.police[i] ? ' · 🚓 Polizei' : (b.crime ?? 0) > 0.1 ? ' – Polizeiwache bauen' : ''}`]);
+        rows.push(['Feuerwehr', w.fireCover[i] ? '✅' : '❌ kein Brandschutz']);
+        if (b.kind === 'res') {
+          rows.push(['Krankenhaus', w.health[i] ? '✅' : '– keins in der Nähe']);
+          if (w.education[i] & 2) rows.push(['Universität', '✅ 🎓']);
         }
         if (b.kind === 'com') rows.push(['Waren', (b.goods ?? 1) >= 0.5 ? `✅ ${pct(b.goods ?? 1)}` : `❌ ${pct(b.goods ?? 0)} – Industrie oder Außenanbindung fehlt`]);
         if (b.zone !== Zone.None && b.level < 3) {
@@ -536,6 +673,12 @@ export class UI {
       title = `Zone: ${ZONE_INFO[w.zone[i] as 1].name}`;
       if (!w.power[i]) rows.push(['Strom', '❌ fehlt – Kraftwerk bauen']);
       if (!w.water[i]) rows.push(['Wasser', '❌ fehlt – Wasserpumpe bauen']);
+    }
+    const dist = districtById(w, w.district[i]);
+    if (dist) {
+      const p = dist.policy;
+      const rules = [p.doctrine !== 'stadt' && w.doctrineUnlocked ? (p.doctrine === 'plan' ? 'Plan' : 'Markt') : '', p.highriseBan ? 'Hochhausverbot' : '', p.carLimit ? 'Autoarm' : '', p.taxDelta ? `Steuer ${p.taxDelta > 0 ? '+' : ''}${p.taxDelta} %` : ''].filter(Boolean);
+      rows.push(['Bezirk', `<i class="dot" style="background:#${dist.color.toString(16).padStart(6, '0')}"></i>${dist.name}${rules.length ? ' · ' + rules.join(', ') : ''}`]);
     }
     rows.push(['Landwert', pct(w.landValue[i])]);
     rows.push(['Verschmutzung', pct(w.pollution[i])]);
@@ -599,6 +742,9 @@ export class UI {
       ['🚚 Waren produziert / geliefert', `${Math.round(this.world.freight.produced).toLocaleString('de-DE')} / ${Math.round(this.world.freight.delivered).toLocaleString('de-DE')}`],
       ['🚚 Export / Import', `${Math.round(this.world.freight.exported).toLocaleString('de-DE')} / ${Math.round(this.world.freight.imported).toLocaleString('de-DE')}${this.world.outside.length && this.world.road[this.world.outside[0]] ? '' : ' (keine Außenanbindung)'}`],
       ['Geschäfte mit Ware', pct(this.world.freight.supplied)],
+      ['🚓 Ø Kriminalität / Polizeischutz', `${pct(s.crime)} / ${pct(s.policeCover)}`],
+      ['🏥 Mit Krankenhaus', pct(s.healthCover)],
+      ['🔥 Brände aktuell / abgebrannt', `${s.burning} / ${s.burnedDown}`],
     ];
     box.innerHTML = rows.map(([a, v]) => `<div class="row"><span>${a}</span><span>${v}</span></div>`).join('');
     const loan = this.budget.querySelector('#bud-loan');
@@ -660,6 +806,7 @@ export class UI {
     const effects = (this.doctrineWin.querySelector('#doc-effects') as HTMLElement);
     effects.innerHTML = rows.map(([a, v]) => `<div class="row"><span>${a}</span><span>${v}</span></div>`).join('') +
       `<p style="margin:8px 0 0">${unlocked.length ? '<b>Freigeschaltet:</b> ' + unlocked.join('<br>') : 'Ab ±30 werden Plan- bzw. Markt-Gebäude freigeschaltet.'}</p>` +
+      '<p style="color:var(--muted)">🗺️ Bezirke können eine eigene Doktrin haben (Menü „Bezirke“).</p>' +
       (w.sandbox ? '<p style="color:var(--muted)">Sandbox-Modus: alle Gebäude sind unabhängig von der Doktrin baubar.</p>' : '') +
       (pf > 0.3 ? '<p style="color:var(--warn)">⚠️ Ohne Kaufhallen droht Mangelwirtschaft. Bewohner brauchen Schulen und Grün.</p>' : '') +
       (mf > 0.3 ? '<p style="color:var(--warn)">⚠️ Arme Viertel werden unzufrieden – Parks und Landwert helfen.</p>' : '');
